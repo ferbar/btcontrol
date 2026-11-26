@@ -212,12 +212,11 @@ FBTCtlMessage &FBTCtlMessage::operator [](const std::string &s)
 {
 	// DEBUGF("[%s]", s.c_str());
 	if(this->type < MessageLayout::STRUCT) throw std::runtime_error(utils::format("invalid type=%d (no struct)",this->type));
-	data_struct_t *d=static_cast<data_struct_t *>(&*data);
-	if(!d) {
+	if(!data) {
 		DEBUGF("FBTCtlMessage::operator [string] init");
 		data=std::make_shared<data_struct_t>();
-		d=static_cast<data_struct_t *>(&*data);
 	}
+	data_struct_t *d=static_cast<data_struct_t *>(&*data);
 	return d->structVal[s];
 }
 
