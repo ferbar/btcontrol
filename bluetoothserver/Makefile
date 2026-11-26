@@ -150,7 +150,7 @@ Makefile.config:
 	@echo "CFLAGS+=-DHAVE_EXECINFO" >> Makefile.config
 
 # Makefile.config brauch ma damit build abbricht wenn Makefile.config nicht angelegt werden kann
-btserver: Makefile.config fbtctl_message.o CommThread.o message_layout.o server.o tcpclient.o clientthread.o lokdef.o main.o srcp.o utils.o ParseExpr.o Thread.o USBPlatine.o BTUtils.o
+btserver: Makefile.config fbtctl_message.o BTcommClient.o message_layout.o server.o tcpclient.o clientthread.o lokdef.o main.o srcp.o utils.o ParseExpr.o Thread.o USBPlatine.o BTUtils.o
 	${CPP} $(filter %.o, $+) ${LDFLAGS} -o btserver
 
 digispark_test: USBDigispark.cpp utils.o

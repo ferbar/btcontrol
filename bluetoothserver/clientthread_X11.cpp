@@ -64,7 +64,7 @@ void ClientThreadX11::run()
 	heloReply["version"]="0.9";
 	heloReply["protohash"]=messageLayouts.protocolHash;
 	// heloReply.dump();
-	sendMessage(heloReply);
+	this->client->sendMessage(heloReply);
 	heloReply.clear(); // brauch ma nachher nichtmehr
 
 	int nLokdef=0;
@@ -85,13 +85,13 @@ void ClientThreadX11::run()
 		// bool emergencyStop=false;
 
 
-		FBTCtlMessage cmd=this->readMessage();
+		FBTCtlMessage cmd=this->client->readMessage();
 
 		if(cfg_debug) {
-			DEBUGF("/%d: msg", this->msgNum);
+			DEBUGF("/%d: msg", this->client->msgNum);
 			cmd.dump();
 		} else {
-			DEBUGF("/%d: msg %d=%s", this->msgNum, cmd.getType(), messageTypeName(cmd.getType()).c_str());
+			DEBUGF("/%d: msg %d=%s", this->client->msgNum, cmd.getType(), messageTypeName(cmd.getType()).c_str());
 		}
 		/*
 		int nr=0; // für die conrad platine
@@ -222,13 +222,13 @@ void ClientThreadX11::run()
 				int value=cmd["value"].getIntVal();
 				if(funcNr >= 0 && funcNr < lokdef[addr_index].nFunc) {
 					// if(cfg_debug)
-					DEBUGF("/%d:set funcNr[%d]=%d", this->msgNum, funcNr, value);
+					DEBUGF("/%d:set funcNr[%d]=%d", this->client->msgNum, funcNr, value);
 					if(value)
 						lokdef[addr_index].func[funcNr].ison = true;
 					else
 						lokdef[addr_index].func[funcNr].ison = false;
 				} else {
-					ERRORF("/%d:invalid funcNr out of bounds(%d)", this->msgNum, funcNr);
+					ERRORF("/%d:invalid funcNr out of bounds(%d)", this->client->msgNum, funcNr);
 				}
 				sendStatusReply(lastStatus);
 				changedAddrIndex[addr_index]=true;
@@ -268,12 +268,12 @@ void ClientThreadX11::run()
 					i++;
 				}
 				// reply.dump();
-				sendMessage(reply);
+				this->client->sendMessage(reply);
 			} else if(cmd.isType("GETFUNCTIONS")) {
 				int addr=cmd["addr"].getIntVal();
 				int addr_index=getAddrIndex(addr);
 				FBTCtlMessage reply(messageTypeID("GETFUNCTIONS_REPLY"));
-				DEBUGF("/%d: funclist for addr %d", this->msgNum, addr);
+				DEBUGF("/%d: funclist for addr %d", this->client->msgNum, addr);
 				// char buffer[32];
 				for(int i=0; i < lokdef[addr_index].nFunc; i++) {
 					// snprintf(buffer,sizeof(buffer)," %d;%d;%s\n",j+1,lokdef[addr_index].func[j].ison,lokdef[addr_index].func[j].name);
@@ -281,12 +281,12 @@ void ClientThreadX11::run()
 					reply["info"][i]["value"]=lokdef[addr_index].func[i].ison;
 					reply["info"][i]["imgname"]="";
 				}
-				sendMessage(reply);
+				this->client->sendMessage(reply);
 			} else if(cmd.isType("POWER")) {
 				int value=cmd["value"].getIntVal();
 				FBTCtlMessage reply(messageTypeID("POWER_REPLY"));
 				reply["value"]=value;
-				sendMessage(reply);
+				this->client->sendMessage(reply);
 			} else if(cmd.isType("POM")) {
 				/*
 				int addr=cmd["addr"].getIntVal();
@@ -295,7 +295,7 @@ void ClientThreadX11::run()
 				int value=cmd["value"].getIntVal();
 				*/
 				FBTCtlMessage reply(messageTypeID("POM_REPLY"));
-				sendMessage(reply);
+				this->client->sendMessage(reply);
 			} else if(cmd.isType("GETIMAGE")) {
 				std::string imageName=cmd["imgname"].getStringVal();
 				FBTCtlMessage reply(messageTypeID("GETIMAGE_REPLY"));
@@ -305,9 +305,9 @@ void ClientThreadX11::run()
 				} else {
 					reply["img"]=readFile("img/"+imageName);
 				}
-				sendMessage(reply);
+				this->client->sendMessage(reply);
 			} else if(cmd.isType("HELO_ERR")) {
-				ERRORF("/%d: client proto error", this->msgNum);
+				ERRORF("/%d: client proto error", this->client->msgNum);
 				int protohash=cmd["protohash"].getIntVal();
 				int doupdate=cmd["doupdate"].getIntVal();
 				ERRORF("hash=%d (me:%d), doupdate=%d",protohash,messageLayouts.protocolHash,doupdate);
@@ -317,7 +317,7 @@ void ClientThreadX11::run()
 				FBTCtlMessage reply(messageTypeID("BTSCAN_REPLY"));
 				BTUtils::BTScan(this->client->getRemoteAddr().c_str(), reply);
 				// reply.dump();
-				sendMessage(reply);
+				this->client->sendMessage(reply);
 			} else if(cmd.isType("BTPUSH")) { // sendUpdate
 				DEBUGF("BTPUSH ---------------------------------------------------");
 				FBTCtlMessage reply(messageTypeID("BTPUSH_REPLY"));
@@ -328,11 +328,11 @@ void ClientThreadX11::run()
 
 				// reply.dump();
 				reply["rc"]=1;
-				sendMessage(reply);
+				this->client->sendMessage(reply);
 #endif
 			} else {
 				ERRORF("/%d:----------------- invalid/unimplemented command (%d,%s)------------------------",
-					this->msgNum, cmd.getType(), messageTypeName(cmd.getType()).c_str());
+					this->client->msgNum, cmd.getType(), messageTypeName(cmd.getType()).c_str());
 			/*
 			if(memcmp(cmd,"invalid_key",10)==0) {
 				DEBUGF("%d:invalid key ! param1: %s\n",startupdata->clientID,param1);
@@ -396,4 +396,5 @@ void ClientThreadX11::run()
  */
 ClientThreadX11::~ClientThreadX11()
 {
+	delete(this->client);
 }

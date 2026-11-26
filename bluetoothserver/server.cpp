@@ -171,24 +171,23 @@ static void *phoneClient(void *data)
 	try {
 #ifdef INCL_X11
 		if(cfg_X11) {
-			ClientThreadX11 client(startupData->clientID, cfg_tcpTimeout);
-			client.begin(new TCPClient(startupData->so), true);
+			ClientThreadX11 client(startupData->clientID, new BTcommClient(cfg_tcpTimeout, new TCPClient(startupData->so), true));
 			client.run();
 		} else 
 #endif
 		{
-# warning todo: phoneClient() auf thread.start() umstellen
-			ClientThread client(startupData->clientID, cfg_tcpTimeout);
-			client.begin(new TCPClient(startupData->so), true);
+# warning todo: phoneClient() auf thread.start() umstellen (das braucht dann aber ein array mit den threads)
+			ClientThread client(startupData->clientID, new BTcommClient(cfg_tcpTimeout, new TCPClient(startupData->so), true));
 			// !!! kein start !!!
 			client.run();
+			NOTICEF("%d: client.run() done", startupData->clientID);
 		}
 	} catch(const char *e) {
-		ERRORF("%d: exception %s - client thread killed", startupData->clientID,e);
+		ERRORF("%d: exception %s - client thread killed", startupData->clientID, e);
 	} catch(std::RuntimeExceptionWithBacktrace &e) {
-		ERRORF("%d: Runtime Exception %s - client thread killed", startupData->clientID,e.what());
+		ERRORF("%d: Runtime Exception %s - client thread killed", startupData->clientID, e.what());
 	} catch(std::exception &e) {
-		ERRORF("%d: exception %s - client thread killed", startupData->clientID,e.what());
+		ERRORF("%d: exception %s - client thread killed", startupData->clientID, e.what());
 	} catch (abi::__forced_unwind&) { // http://gcc.gnu.org/bugzilla/show_bug.cgi?id=28145
 		ERRORF("%d: forced unwind exception - client thread killed", startupData->clientID);
 		// copy &paste:

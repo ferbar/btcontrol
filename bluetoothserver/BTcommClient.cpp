@@ -17,7 +17,7 @@
  *  along with btcontrol.  If not, see <http://www.gnu.org/licenses/>.
  *
  *
- * client - thread - part (für jeden client ein thread)
+ * BTcomm client für jeden client ein thread
  * 
  */
 #include <stdio.h>
@@ -25,7 +25,7 @@
 #include <strings.h>
 #include <string.h>
 #include <assert.h>
-#include "CommThread.h"
+#include "BTcommClient.h"
 #include <stdexcept>
 
 #include <errno.h>
@@ -39,11 +39,10 @@
 
 #include "utils.h"
 
-#define TAG "CommThread"
+#define TAG "BTcommClient"
 
-int CommThread::numClients=0;
 
-void CommThread::sendMessage(const FBTCtlMessage &msg)
+void BTcommClient::sendMessage(const FBTCtlMessage &msg)
 {
 	if(!this->client) {
 		throw std::runtime_error("no client");
@@ -63,9 +62,9 @@ void CommThread::sendMessage(const FBTCtlMessage &msg)
 	client->flushMessage();
 }
 
-FBTCtlMessage CommThread::readMessage()
+FBTCtlMessage BTcommClient::readMessage()
 {
-	DEBUGF("CommThread::readMessage()");
+	DEBUGF("BTcommClient::readMessage()");
 	if(!this->client) {
 		throw std::runtime_error("no client");
 	}
@@ -92,7 +91,7 @@ FBTCtlMessage CommThread::readMessage()
 		throw std::runtime_error("invalid size msgsize 2big");
 	}
 	char buffer[msgsize];
-	DEBUGF("readMessage: messagesize: %d", msgsize);
+	DEBUGF("readMessage: messagesize: %d buffer=%p", msgsize, buffer);
 	this->readSelect();
 	if((rc=this->client->read(buffer, msgsize)) != msgsize) {
 		throw std::runtime_error(utils::format("error reading cmd.data: %d", rc));
@@ -108,7 +107,7 @@ FBTCtlMessage CommThread::readMessage()
 	return cmd;
 }
 
-void CommThread::readSelect()
+void ProtocolClient::readSelect()
 {
 	if(!this->client) {
 		throw std::runtime_error("no client");
@@ -116,7 +115,7 @@ void CommThread::readSelect()
 	this->client->readSelect(this->timeout);
 }
 
-void CommThread::close()
+void ProtocolClient::close()
 {
 	if(!this->client) {
 		throw std::runtime_error("no client");
@@ -124,12 +123,19 @@ void CommThread::close()
 	this->client->close();
 }
 
+std::string ProtocolClient::getRemoteAddr() {
+	if(!this->client) {
+		throw std::runtime_error("no client");
+	}
+	return this->client->getRemoteAddr();
+}
+
 /**
  * destruktor
  */
-CommThread::~CommThread()
+ProtocolClient::~ProtocolClient()
 {
-	ERRORF(":~CommThread");
+	ERRORF(":~BTcommClient (client:%p)", this->client);
 	if(this->doDelete && this->client)
 		delete(this->client);
 }

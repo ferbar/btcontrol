@@ -4,9 +4,9 @@
 
 class ClientThreadX11 : public ClientThread {
 public:
-	ClientThreadX11(int clientID, int defaultTimeout) : ClientThread(clientID, defaultTimeout) {};
+	ClientThreadX11(int clientID, ProtocolClient *client) : ClientThread(clientID, client) {};
 
-	~ClientThreadX11();
+	virtual ~ClientThreadX11();
 	virtual void run();
 	/*
 	void sendMessage(const FBTCtlMessage &msg);

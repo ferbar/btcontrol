@@ -42,6 +42,8 @@
 
 #define TAG "clientthread"
 
+int ClientThread::numClients=0;
+
 void ClientThread::setLokStatus(FBTCtlMessage &reply, lastStatus_t *lastStatus)
 {
 	// FBTCtlMessage test(messageTypeID("PING_REPLY"));
@@ -79,7 +81,7 @@ void ClientThread::sendStatusReply(lastStatus_t *lastStatus)
 	FBTCtlMessage reply(messageTypeID("STATUS_REPLY"));
 	setLokStatus(reply,lastStatus);
 	// reply.dump();
-	sendMessage(reply);
+	this->client->sendMessage(reply);
 }
 
 /**
@@ -126,7 +128,7 @@ void ClientThread::run()
 	heloReply["version"]="0.9";
 	heloReply["protohash"]=messageLayouts.protocolHash;
 	// heloReply.dump();
-	sendMessage(heloReply);
+	this->client->sendMessage(heloReply);
 	heloReply.clear(); // brauch ma nachher nichtmehr
 
 	int nLokdef=0;
@@ -157,13 +159,13 @@ continue;
 
 		bool emergencyStop=false;
 
-		FBTCtlMessage cmd=this->readMessage();
+		FBTCtlMessage cmd=this->client->readMessage();
 		// long start=millis();
 		if(cfg_debug) {
-			DEBUGF("/%d: msg", this->msgNum);
+			DEBUGF("/%d: msg", this->client->msgNum);
 			cmd.dump();
 		} else {
-			DEBUGF("/%d: msg %d=%s", this->msgNum, cmd.getType(), messageTypeName(cmd.getType()).c_str());
+			DEBUGF("/%d: msg %d=%s", this->client->msgNum, cmd.getType(), messageTypeName(cmd.getType()).c_str());
 		}
 		/*
 		int nr=0; // für die conrad platine
@@ -280,13 +282,13 @@ continue;
 				int value=cmd["value"].getIntVal();
 				if(funcNr >= 0 && funcNr < lokdef[addr_index].nFunc) {
 					// if(cfg_debug)
-					DEBUGF("/%d:set funcNr[%d]=%d", this->msgNum, funcNr, value);
+					DEBUGF("/%d:set funcNr[%d]=%d", this->client->msgNum, funcNr, value);
 					if(value)
 						lokdef[addr_index].func[funcNr].ison = true;
 					else
 						lokdef[addr_index].func[funcNr].ison = false;
 				} else {
-					ERRORF("/%d:invalid funcNr out of bounds(%d)", this->msgNum, funcNr);
+					ERRORF("/%d:invalid funcNr out of bounds(%d)", this->client->msgNum, funcNr);
 				}
 				sendStatusReply(lastStatus);
 				changedAddrIndex[addr_index]=true;
@@ -326,12 +328,12 @@ continue;
 					i++;
 				}
 				// reply.dump();
-				sendMessage(reply);
+				this->client->sendMessage(reply);
 			} else if(cmd.isType("GETFUNCTIONS")) {
 				int addr=cmd["addr"].getIntVal();
 				int addr_index=getAddrIndex(addr);
 				FBTCtlMessage reply(messageTypeID("GETFUNCTIONS_REPLY"));
-				DEBUGF("/%d: funclist for addr %d", this->msgNum, addr);
+				DEBUGF("/%d: funclist for addr %d", this->client->msgNum, addr);
 				// char buffer[32];
 				for(int i=0; i < lokdef[addr_index].nFunc; i++) {
 					// snprintf(buffer,sizeof(buffer)," %d;%d;%s\n",j+1,lokdef[addr_index].func[j].ison,lokdef[addr_index].func[j].name);
@@ -339,7 +341,7 @@ continue;
 					reply["info"][i]["value"]=lokdef[addr_index].func[i].ison;
 					reply["info"][i]["imgname"]="";
 				}
-				sendMessage(reply);
+				this->client->sendMessage(reply);
 			} else if(cmd.isType("POWER")) { // special: value=-1   -> nix ändern, nur status liefern
 // TODO: alle loks auf speed=0 setzten, dir=notaus
 				int value=cmd["value"].getIntVal();
@@ -349,7 +351,7 @@ continue;
 				}
 				FBTCtlMessage reply(messageTypeID("POWER_REPLY"));
 				reply["value"]=hardware->getPowerState();
-				sendMessage(reply);
+				this->client->sendMessage(reply);
 			} else if(cmd.isType("POM")) {
 				int addr=cmd["addr"].getIntVal();
 				int addr_index=getAddrIndex(addr);
@@ -357,7 +359,7 @@ continue;
 				int value=cmd["value"].getIntVal();
 				FBTCtlMessage reply(messageTypeID("POM_REPLY"));
 				reply["value"]=hardware->sendPOM(lokdef[addr_index].addr, cv, value);
-				sendMessage(reply);
+				this->client->sendMessage(reply);
 			} else if(cmd.isType("POMBIT")) {
 				int addr=cmd["addr"].getIntVal();
 				int addr_index=getAddrIndex(addr);
@@ -366,7 +368,7 @@ continue;
 				int value=cmd["value"].getIntVal();
 				FBTCtlMessage reply(messageTypeID("POMBIT_REPLY"));
 				reply["value"]=hardware->sendPOMBit(lokdef[addr_index].addr, cv, bitNr, value);
-				sendMessage(reply);
+				this->client->sendMessage(reply);
 			} else if(cmd.isType("GETIMAGE")) {
 				std::string imageName=cmd["imgname"].getStringVal();
 				FBTCtlMessage reply(messageTypeID("GETIMAGE_REPLY"));
@@ -376,9 +378,9 @@ continue;
 				} else {
 					reply["img"]=readFile("img/"+imageName);
 				}
-				sendMessage(reply);
+				this->client->sendMessage(reply);
 			} else if(cmd.isType("HELO_ERR")) {
-				ERRORF("/%d: client proto error", this->msgNum);
+				ERRORF("/%d: client proto error", this->client->msgNum);
 				int protohash=cmd["protohash"].getIntVal();
 				int doupdate=cmd["doupdate"].getIntVal();
 				ERRORF("hash=%d (me:%d), doupdate=%d",protohash,messageLayouts.protocolHash,doupdate);
@@ -388,7 +390,7 @@ continue;
 				FBTCtlMessage reply(messageTypeID("BTSCAN_REPLY"));
 				BTUtils::BTScan(this->client->getRemoteAddr().c_str(), reply);
 				// reply.dump();
-				sendMessage(reply);
+				this->client->sendMessage(reply);
 			} else if(cmd.isType("BTPUSH")) { // sendUpdate
 				DEBUGF("BTPUSH ---------------------------------------------------");
 				FBTCtlMessage reply(messageTypeID("BTPUSH_REPLY"));
@@ -399,11 +401,11 @@ continue;
 
 				// reply.dump();
 				reply["rc"]=1;
-				sendMessage(reply);
+				this->client->sendMessage(reply);
 #endif
 			} else {
 				ERRORF("/%d:----------------- invalid/unimplemented command (%d,%s)------------------------",
-					this->msgNum, cmd.getType(), messageTypeName(cmd.getType()).c_str());
+					this->client->msgNum, cmd.getType(), messageTypeName(cmd.getType()).c_str());
 			/*
 			if(memcmp(cmd,"invalid_key",10)==0) {
 				DEBUGF("%d:invalid key ! param1: %s\n",startupdata->clientID,param1);
@@ -472,7 +474,7 @@ continue;
 			}
 		}
 		// DEBUGF("processing message done in %ldms", millis()-start);
-		msgNum++;
+		this->client->msgNum++;
 	}
 	NOTICEF("%d:client exit",this->clientID);
 }
@@ -494,4 +496,5 @@ ClientThread::~ClientThread()
 		hardware->fullstop(false, true);
 		hardware->clientDisconnected(false);
 	}
+	delete(this->client);
 }
