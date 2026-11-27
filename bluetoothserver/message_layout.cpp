@@ -228,7 +228,8 @@ std::string messageTypeName(MessageLayout::DataType type)
 
 MessageLayout::DataType messageTypeID(const std::string &name)
 {
-	MessageLayout::DataType type=messageLayouts[name].type;
+	// at() macht exception wenns nicht gibt
+	MessageLayout::DataType type=messageLayouts.at(name).type;
 	if(type == MessageLayout::UNDEF)
 		throw std::runtime_error(utils::format("invalid message name: \"%s\"", name.c_str()));
 	return type;
