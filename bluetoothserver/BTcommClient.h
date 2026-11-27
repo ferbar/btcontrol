@@ -17,7 +17,6 @@ public:
     ProtocolClient& operator=(const ProtocolClient&) = delete;
 
 	virtual void begin(ClientStream *client, bool doDelete) {
-		printf("begin client=%p -> %p\n", this->client, client);
 		if(this->client != NULL && this->doDelete) delete(this->client);
 		this->client=client; this->doDelete = doDelete; this->msgNum=0;
 	};
