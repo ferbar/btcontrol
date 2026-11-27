@@ -1,5 +1,6 @@
 #ifndef LOKDEF_H
 #define LOKDEF_H
+#include <vector>
 
 #define F_DEFAULT 0
 #define F_DEC14 1
@@ -30,7 +31,8 @@ struct lokdef_t {
 };
 
 // darf kein pointer auf const sein weil .currspeed und func wird ja geändert
-extern lokdef_t *lokdef; 
+extern std::vector<lokdef_t> lokdef;
+
 /*= {
 //	{1,"lok1"},
 //	{2,"lok2"},

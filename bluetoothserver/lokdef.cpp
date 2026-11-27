@@ -28,7 +28,7 @@
 #include "utils.h"
 #include <stdexcept>
 
-lokdef_t *lokdef=NULL; 
+std::vector<lokdef_t> lokdef;
 #define TAG "lokdef"
 
 /**
@@ -110,8 +110,7 @@ bool readLokdef()
 		lineNo++;
 		// printf("line %d\n",line);
 		if(buffer[0] == '#') continue;
-		lokdef = (lokdef_t *) realloc(lokdef, sizeof(lokdef_t)*(n+1));
-		bzero(&lokdef[n],sizeof(lokdef_t));
+		lokdef.emplace_back();
 		lokdef[n].currdir=1;
 		const char *pos=buffer;
 		const char *pos_end;
@@ -168,8 +167,7 @@ bool readLokdef()
 		n++;
 	}
 	// listen-ende:
-	lokdef = (lokdef_t *) realloc(lokdef, sizeof(lokdef_t)*(n+1));
-	bzero(&lokdef[n],sizeof(lokdef_t));
+	lokdef.emplace_back();
 
 	return true;
 }
