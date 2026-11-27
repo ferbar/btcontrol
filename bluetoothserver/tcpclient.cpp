@@ -48,7 +48,7 @@
 #define TAG "TCPClient"
 
 TCPClient::TCPClient(int so) : so(so) {
-	NOTICEF("TCPClient::TCPClient remote addr: %s", this->getRemoteAddr().c_str());
+	NOTICEF("TCPClient::TCPClient so: %d, remote addr: %s", this->so, this->getRemoteAddr().c_str());
 }
 
 void TCPClient::prepareMessage()
@@ -75,10 +75,10 @@ void TCPClient::readSelect(int timeout)
 	int rc;
 	if((rc=select(this->so+1, &set, NULL, NULL, &t)) <= 0) {
 		if(rc != 0) {
-			ERRORF("ClientThread::readSelect error in select(%d)=%d %s", this->so, rc, strerror(errno));
+			ERRORF("TCPClient::readSelect error in select(%d)=%d %s", this->so, rc, strerror(errno));
 			throw std::runtime_error("error select");
 		}
-		ERRORF("ClientThread::readSelect timeout in select(%d)=%d timeout=%ds", this->so, rc, timeout);
+		ERRORF("TCPClient::readSelect timeout in select(%d)=%d timeout=%ds", this->so, rc, timeout);
 		throw std::runtime_error("timeout reading cmd");
 	}
 }
@@ -89,12 +89,17 @@ void TCPClient::readSelect(int timeout)
  */
 TCPClient::~TCPClient()
 {
+	ERRORF("TCPClient::~TCPClient so:%d",this->so);
 	this->close();
 }
 
 void TCPClient::close() {
-	::close(this->so);
-	this->so=-1;
+	DEBUGF("TCPClient::close so:%d",this->so);
+	// wenn read einen fehler liefert wird der socket gleich zu gemacht
+	if(this->so != -1) {
+		::close(this->so);
+		this->so=-1;
+	}
 }
 
 std::string TCPClient::getRemoteAddr() {
@@ -118,7 +123,7 @@ std::string TCPClient::getRemoteAddr() {
 			return "unknown";
 		}
 	}
-	ERRORF("getsockname failed");
+	ERRORF("TCPClient::getRemoteAddr getsockname failed");
 	return "";
 }
 
