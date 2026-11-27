@@ -189,17 +189,19 @@ continue;
 			} else if(cmd.isType("ACC")) {
 				int addr=cmd["addr"].getIntVal();
 				int addr_index=getAddrIndex(addr);
-				lokdef[addr_index].currspeed+=SPEED_STEP;
-				if(lokdef[addr_index].currspeed > 255)
-					lokdef[addr_index].currspeed=255;
+				int newSpeed = lokdef[addr_index].currspeed+SPEED_STEP;
+				if(newSpeed > 255)
+					newSpeed=255;
+				lokdef[addr_index].currspeed=newSpeed;
 				sendStatusReply(lastStatus);
 				changedAddrIndex[addr_index]=true;
 			} else if(cmd.isType("BREAK")) {
 				int addr=cmd["addr"].getIntVal();
 				int addr_index=getAddrIndex(addr);
-				lokdef[addr_index].currspeed-=SPEED_STEP;
-				if(lokdef[addr_index].currspeed < 0)
-					lokdef[addr_index].currspeed=0;
+				int newSpeed = lokdef[addr_index].currspeed-SPEED_STEP;
+				if(newSpeed < 0)
+					newSpeed=0;
+				lokdef[addr_index].currspeed=newSpeed;
 				sendStatusReply(lastStatus);
 				changedAddrIndex[addr_index]=true;
 			} else if(cmd.isType("DIR")) {
@@ -243,8 +245,8 @@ continue;
 				int addr=cmd["list"][0]["addr"].getIntVal();
 				int addr_index=getAddrIndex(addr);
 				lokdef[addr_index].currspeed-=SPEED_STEP;
-				if(lokdef[addr_index].currspeed < -255)
-					lokdef[addr_index].currspeed=-255;
+				if(lokdef[addr_index].currspeed < 0)
+					lokdef[addr_index].currspeed=0;
 				changedAddrIndex[addr_index]=true;
 				int speed=lokdef[addr_index].currspeed;
 				for(int i=1; i < n; i++) {
@@ -484,7 +486,7 @@ continue;
  */
 ClientThread::~ClientThread()
 {
-	ERRORF(":~ClientThread numClientd=%d\n", this->numClients);
+	ERRORF("ClientThread::~ClientThread numClientd=%d", this->numClients);
 	if(--this->numClients == 0) {
 		// letzter client => sound aus
 		// letzter client => alles notstop
@@ -497,4 +499,5 @@ ClientThread::~ClientThread()
 		hardware->clientDisconnected(false);
 	}
 	delete(this->client);
+	ERRORF("ClientThread::~ClientThread done");
 }
