@@ -183,11 +183,11 @@ static void *phoneClient(void *data)
 			NOTICEF("%d: client.run() done", startupData->clientID);
 		}
 	} catch(const char *e) {
-		ERRORF("%d: exception %s - client thread killed", startupData->clientID, e);
+		ERRORF("%d: exception \"%s\" - client thread killed", startupData->clientID, e);
 	} catch(std::RuntimeExceptionWithBacktrace &e) {
 		ERRORF("%d: Runtime Exception %s - client thread killed", startupData->clientID, e.what());
 	} catch(std::exception &e) {
-		ERRORF("%d: exception %s - client thread killed", startupData->clientID, e.what());
+		ERRORF("%d: exception \"%s\" - client thread killed", startupData->clientID, e.what());
 	} catch (abi::__forced_unwind&) { // http://gcc.gnu.org/bugzilla/show_bug.cgi?id=28145
 		ERRORF("%d: forced unwind exception - client thread killed", startupData->clientID);
 		// copy &paste:
