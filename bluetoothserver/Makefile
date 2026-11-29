@@ -79,7 +79,7 @@ Makefile.config:
 			echo "found" ;\
 			echo "LDFLAGS+=$$bluezlibs" >> Makefile.config	;\
 			echo "CFLAGS+=-DINCL_BT" >> Makefile.config	;\
-			echo "btserver: btserver.o" >> Makefile.config   ;\
+			echo "btserver: BTUtils.o btserver.o" >> Makefile.config   ;\
 		else						\
 			echo "not found - BT disabled"	;\
 		fi
@@ -160,7 +160,7 @@ Makefile.config:
 	@echo "CFLAGS+=-DHAVE_EXECINFO" >> Makefile.config
 
 # Makefile.config brauch ma damit build abbricht wenn Makefile.config nicht angelegt werden kann
-btserver: Makefile.config fbtctl_message.o BTcommClient.o message_layout.o server.o tcpclient.o clientthread.o lokdef.o main.o srcp.o utils.o ParseExpr.o Thread.o USBPlatine.o BTUtils.o
+btserver: Makefile.config fbtctl_message.o BTcommClient.o message_layout.o server.o tcpclient.o clientthread.o lokdef.o main.o srcp.o utils.o ParseExpr.o Thread.o USBPlatine.o
 	${CPP} $(filter %.o, $+) ${LDFLAGS} -o btserver
 
 digispark_test: USBDigispark.cpp utils.o
