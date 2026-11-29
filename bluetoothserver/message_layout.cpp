@@ -31,7 +31,7 @@ MessageLayouts messageLayouts;
 /**
  * nur für structs sinnvoll
  */
-const MessageLayout& getMessageLayout(MessageLayout::DataType type)
+const MessageLayout& getMessageLayout(MessageLayout::DataType type, std::string *name)
 {
 	assert(messageLayouts.isLoaded());
 	if(type <= MessageLayout::STRUCT) {
@@ -39,12 +39,13 @@ const MessageLayout& getMessageLayout(MessageLayout::DataType type)
 		throw std::runtime_error("invalid type");
 	}
 
-	MessageLayout tmp;
-	MessageLayouts::const_iterator it;
-	for(it=messageLayouts.begin(); it != messageLayouts.end(); ++it) {
+	for(auto it=messageLayouts.layouts.cbegin(); it != messageLayouts.layouts.cend(); ++it) {
 		// printf("searching for %d ... ?= %s\n", type, it->first.c_str());
-		if(type == it->second.type)
-			return messageLayouts[it->first];
+		if(type == it->second.type) {
+			if(name)
+				*name=it->first;
+			return it->second;
+		}
 	}
 	throw std::runtime_error(utils::format("invalid struct type (%d)", type));
 }
@@ -158,19 +159,18 @@ int MessageLayouts::load()
 		MessageLayout::DataType type=(MessageLayout::DataType) (typeNr);
 		messageLayout.type=type;
 		// printf("messayLayout: type: %d line:%s\n",type,buffer);
-		messageLayouts[name] = messageLayout;
+		this->layouts[name] = messageLayout;
 		typeNr++;
 	}
 
-	MessageLayouts::protocolHash=hash;
+	this->protocolHash=hash;
 	return hash;
 }
 
 void MessageLayout::dump(int indent) const
 {
 	printf("sub:%zu\n", this->childLayouts.size());
-	std::vector<MessageLayout>::const_iterator it;
-	for(it=this->childLayouts.begin(); it != this->childLayouts.end(); ++it) {
+	for(auto it=this->childLayouts.cbegin(); it != this->childLayouts.cend(); ++it) {
 		INDENT();
 		std::string typeName;
 		try {
@@ -188,8 +188,7 @@ void MessageLayout::dump(int indent) const
 void MessageLayouts::dump()
 {
 	printf("dumpMessageLayouts\nloaded:%d\n",this->loaded);
-	MessageLayouts::const_iterator it;
-	for(it=messageLayouts.begin(); it != messageLayouts.end(); ++it) {
+	for(auto it=this->layouts.cbegin(); it != this->layouts.cend(); ++it) {
 		printf("%s=%d:\n",it->first.c_str(),it->second.type);
 		it->second.dump(1);
 
@@ -209,13 +208,13 @@ std::string messageTypeName(MessageLayout::DataType type)
 		default: {
 			std::string tmp;
 			tmp +="(STRUCT ";
-			MessageLayouts::const_iterator it;
-			for(it=messageLayouts.begin(); it != messageLayouts.end(); ++it) {
+			auto it=messageLayouts.layouts.cbegin();
+			for(; it != messageLayouts.layouts.cend(); ++it) {
 				// printf("searching for %d (%s)\n",type, it->first.c_str());
 				if(type == it->second.type)
 					break;
 			}
-			if(it == messageLayouts.end()) {
+			if(it == messageLayouts.layouts.end()) {
 				throw std::runtime_error(utils::format("invalid id(%d)", type));
 			}
 			tmp += it->first;
@@ -229,16 +228,12 @@ std::string messageTypeName(MessageLayout::DataType type)
 MessageLayout::DataType messageTypeID(const std::string &name)
 {
 	// at() macht exception wenns nicht gibt
-	MessageLayout::DataType type=messageLayouts.at(name).type;
-	if(type == MessageLayout::UNDEF)
-		throw std::runtime_error(utils::format("invalid message name: \"%s\"", name.c_str()));
+	MessageLayout::DataType type=messageLayouts.layouts.at(name).type;
 	return type;
-	/*
-	MessageLayouts::const_iterator it;
-	for(it=messageLayouts.begin(); it != messageLayouts.end(); ++it) {
-		printf("searching for %s ... ?= %s\n",name.c_str(), it->second.name.c_str());
-		if(name == it->second.name)
-			return it->first;
-	}
-	*/
+}
+
+const MessageLayout &getMessageLayoutByName(const std::string &name)
+{
+	// at() macht exception wenns nicht gibt
+	return messageLayouts.layouts.at(name);
 }

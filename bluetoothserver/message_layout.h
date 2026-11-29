@@ -24,16 +24,17 @@ public:
 	std::vector < MessageLayout > childLayouts;
 };
 
-// liefert das layout für eine message (type)
-const MessageLayout &getMessageLayout(MessageLayout::DataType type);
+// liefert das layout für eine message (type) exception wenns den type nicht gibt, threadsafe
+const MessageLayout &getMessageLayout(MessageLayout::DataType type, std::string *name=NULL);
+const MessageLayout &getMessageLayoutByName(const std::string &name);
 std::string messageTypeName(MessageLayout::DataType type);
-
+// liefert den type für einen command-namen (exception wenns das command nicht gibt), threadsafe
 MessageLayout::DataType messageTypeID(const std::string &name);
 
 /**
  * zuordnung DataType -> name und wie schaut die message aus
  */
-class MessageLayouts : public std::map<std::string, MessageLayout> {
+class MessageLayouts {
 public:
 	MessageLayouts() : protocolHash(-1), loaded(false){};
 	int protocolHash;
@@ -43,6 +44,12 @@ public:
 	bool isLoaded() { return this->loaded; };
 private:
 	bool loaded;
+	std::map<std::string, MessageLayout> layouts;
+	friend const MessageLayout& getMessageLayout(MessageLayout::DataType type, std::string *name);
+	friend std::string messageTypeName(MessageLayout::DataType type);
+	friend MessageLayout::DataType messageTypeID(const std::string &name);
+	friend const MessageLayout &getMessageLayoutByName(const std::string &name);
 };
+
 extern MessageLayouts messageLayouts;
 #endif
