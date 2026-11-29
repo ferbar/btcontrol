@@ -42,6 +42,11 @@
 #include "server.h"
 #include "utils.h"
 #include "clientthread.h"
+#include "BTcommClient.h"
+#ifdef HAVE_WEBSOCKET
+#include "WScommClient.h"
+#include "websocketclient.h"
+#endif
 #ifdef INCL_X11
 #include "clientthread_X11.h"
 #endif
@@ -52,11 +57,9 @@ bool Server::isrunning=false;
 bool Server::exit=false;
 std::map <int,pthread_t> Server::clients;
 
-Server::Server(int port)
-: clientID_counter(1)
+int Server::createListenSocket(int port)
 {
-
-	// init socket
+	NOTICEF("Server::createListenSocket(port=%d)", port);
 	int on=1;
 	int rc;
 
@@ -64,12 +67,12 @@ Server::Server(int port)
 	bzero((char *)&address, sizeof(address));
 	address.sin_family = AF_INET;
 	address.sin_port = htons(port);
-	this->tcp_so = socket(AF_INET, SOCK_STREAM, 0);
-	if(this->tcp_so < 0) {
+	int so = socket(AF_INET, SOCK_STREAM, 0);
+	if(so < 0) {
 		perror("Error in socket ");
 		abort();
 	}
-	setsockopt(this->tcp_so, SOL_SOCKET, SO_REUSEADDR, (char *)&on, sizeof(on));
+	setsockopt(so, SOL_SOCKET, SO_REUSEADDR, (char *)&on, sizeof(on));
 
 	// potentialy not threadsafe !
 	// struct hostent *hp=gethostbyname("localhost");
@@ -81,22 +84,38 @@ Server::Server(int port)
 
 	memcpy((char *)&address.sin_addr,(char *)hp->h_addr,(size_t)hp->h_length);
 
-	rc = bind(this->tcp_so, (struct sockaddr *)&address, sizeof(address));
+	rc = bind(so, (struct sockaddr *)&address, sizeof(address));
 
 	if (rc!=0)
 	{
 		perror("bind error");
 		abort();
 	}
-	rc = ::listen(this->tcp_so, 20);
+	rc = ::listen(so, 20);
 	if (rc!=0)
 	{
 		perror("Error in Listen");
 		abort();
 	}
+	return so;
+}
+
+Server::Server(int port, int wsPort)
+:
+#ifdef HAVE_WEBSOCKET
+ ws_so(-1),
+#endif
+ clientID_counter(1)
+{
+	this->tcp_so = createListenSocket(port);
+#ifdef HAVE_WEBSOCKET
+	if(wsPort > 0) {
+		this->ws_so = createListenSocket(wsPort);
+	}
+#endif
 }
  
-int Server::accept()
+int Server::accept(bool &useWSProtocol)
 {
 	// assert(this->bt_so > 0); - keine BT hardware -> this->bt_so < 0
 	assert(this->tcp_so > 0); // FD_SET mit -1 macht was hin
@@ -109,20 +128,26 @@ int Server::accept()
 	}
 #endif
 	FD_SET(this->tcp_so,&fd);
+#ifdef HAVE_WEBSOCKET
+	if(this->ws_so > 0) {
+		FD_SET(this->ws_so,&fd);
+	}
+#endif
 	int rc=select(FD_SETSIZE, &fd, NULL, NULL, NULL);
-	printf("Server::accept - select rc=%d\n",rc);
+	DEBUGF("Server::accept - select rc=%d",rc);
 	if( rc < 0 ) {
 		perror("select/accept error");
 		return -1;
 	}
 #ifdef INCL_BT
 	if(this->bt_so > 0 && FD_ISSET(this->bt_so,&fd)) {
-		printf("bt connection\n");
-		return BTServer::accept();
+		NOTICEF("bt connection");
+		return BTServer::accept(useWSProtocol);
 	} else
 #endif
 	if(FD_ISSET(this->tcp_so,&fd)) {
-		printf("tcp connection (%d)\n",this->tcp_so);
+		useWSProtocol=false;
+		NOTICEF("tcp connection (%d)", this->tcp_so);
 
 		struct sockaddr_in addr2;
 		socklen_t siz;
@@ -132,10 +157,28 @@ int Server::accept()
 			perror("so->accept error:");
 			throw std::runtime_error("so->accept error");
 		}
-		printf("socket: %d\n",csock);
+		DEBUGF("socket: %d",csock);
 		return csock;
-	} else {
-		printf("Puit?\n");
+	}
+#ifdef HAVE_WEBSOCKET
+	else if(FD_ISSET(this->ws_so,&fd)) {
+		useWSProtocol=true;
+		NOTICEF("websocket connection (%d)", this->ws_so);
+
+		struct sockaddr_in addr2;
+		socklen_t siz;
+		siz = (socklen_t)sizeof(addr2);
+		int csock = ::accept(this->ws_so, (struct sockaddr *)&addr2, &siz);
+		if(csock < 0) {
+			perror("so->accept error:");
+			throw std::runtime_error("so->accept error");
+		}
+		DEBUGF("socket: %d",csock);
+		return csock;
+	}
+#endif
+	else {
+		ERRORF("Puit?");
 		abort();
 	}
 	/*
@@ -154,9 +197,28 @@ int Server::accept()
 static void unregisterPhoneClient(void *data)
 {
 	startupdata_t *startupData=(startupdata_t *)data;
-	printf("%d:unregisterPhoneClient\n",startupData->clientID);
+	DEBUGF("%d:unregisterPhoneClient\n",startupData->clientID);
 	Server::clientDone(startupData->clientID);
 	free(startupData);
+}
+
+/**
+ * je nach port: Browser (WebSocket + JSON) oder die "alten" Clients (binäres Protokoll)
+ * Der WebSocket Handshake passiert im Konstruktor, also hier im Client Thread und nicht im accept Loop.
+ */
+static ProtocolClient *createProtocolClient(const startupdata_t *startupData)
+{
+#ifdef HAVE_WEBSOCKET
+	if(startupData->ws) {
+		WebSocketClient *ws=new WebSocketClient(startupData->so);
+		if(!ws->isConnected()) { // handshake fehlgeschlagen (z.b. normaler http request)
+			delete ws;
+			throw std::runtime_error("websocket handshake failed");
+		}
+		return new WScommClient(cfg_tcpTimeout, ws, true);
+	}
+#endif
+	return new BTcommClient(cfg_tcpTimeout, new TCPClient(startupData->so), true);
 }
 
 /**
@@ -171,13 +233,13 @@ static void *phoneClient(void *data)
 	try {
 #ifdef INCL_X11
 		if(cfg_X11) {
-			ClientThreadX11 client(startupData->clientID, new BTcommClient(cfg_tcpTimeout, new TCPClient(startupData->so), true));
+			ClientThreadX11 client(startupData->clientID, createProtocolClient(startupData));
 			client.run();
 		} else 
 #endif
 		{
 # warning todo: phoneClient() auf thread.start() umstellen (das braucht dann aber ein array mit den threads)
-			ClientThread client(startupData->clientID, new BTcommClient(cfg_tcpTimeout, new TCPClient(startupData->so), true));
+			ClientThread client(startupData->clientID, createProtocolClient(startupData));
 			// !!! kein start !!!
 			client.run();
 			NOTICEF("%d: client.run() done", startupData->clientID);
@@ -185,11 +247,11 @@ static void *phoneClient(void *data)
 	} catch(const char *e) {
 		ERRORF("%d: exception \"%s\" - client thread killed", startupData->clientID, e);
 	} catch(std::RuntimeExceptionWithBacktrace &e) {
-		ERRORF("%d: Runtime Exception %s - client thread killed", startupData->clientID, e.what());
+		ERRORF("%d: Runtime Exception \"%s\" - client thread killed", startupData->clientID, e.what());
 	} catch(std::exception &e) {
 		ERRORF("%d: exception \"%s\" - client thread killed", startupData->clientID, e.what());
 	} catch (abi::__forced_unwind&) { // http://gcc.gnu.org/bugzilla/show_bug.cgi?id=28145
-		ERRORF("%d: forced unwind exception - client thread killed", startupData->clientID);
+		ERRORF("%d: client thread killed by pthread_cancel()", startupData->clientID);
 		// copy &paste:
 		// printf("%d:client exit\n",startupData->clientID);
 		// pthread_cleanup_pop(true);
@@ -206,7 +268,8 @@ void Server::run()
 	assert(Server::isrunning==false); // darf nur einmal gestartet wern
 	Server::isrunning=true;
 	while(1) {
-		int nsk = this->accept();
+		bool useWSProtocol;
+		int nsk = this->accept(useWSProtocol);
 		if(nsk < 0) { // fehler, kann auch z.b. interrupted system call sein
 			if(this->exit) {
 				Server::isrunning=false;
@@ -218,17 +281,18 @@ void Server::run()
 		startupdata_t *startupData=(startupdata_t*) calloc(sizeof(startupdata_t),1);
 		startupData->clientID=this->clientID_counter++;
 		startupData->so=nsk;
+		startupData->ws=useWSProtocol;
 		pthread_t &newThread=Server::clients[startupData->clientID];
 		bzero(&newThread,sizeof(newThread));
 #ifdef NO_THREADS
 		phoneClient((void *)startupData);
-		DEBUGF("client func done: %lx\n",newThread);
+		DEBUGF("client func done: %lx",newThread);
 #else
 		if(int rc=pthread_create(&newThread, NULL, phoneClient, (void *)startupData) != 0) {
-			printf("error creating new thread rc=%d\n",rc);
+			ERRORF("error creating new thread rc=%d", rc);
 			perror("error creating new thread ");
 		}
-		printf("new Thread: %lx\n",newThread);
+		NOTICEF("new Thread: %lx",newThread);
 		pthread_detach(newThread);
 #endif
 	}
@@ -238,6 +302,7 @@ void Server::run()
  * setzt nur das exit - flag!
  */
 void Server::setExit() {
+	DEBUGF("Server::setExit()");
 	Server::exit=true;
 	for (std::map<int,pthread_t>::iterator it=Server::clients.begin(); it!=Server::clients.end(); ++it) {
 		if(pthread_cancel(it->second) != 0) {
@@ -251,26 +316,40 @@ void Server::setExit() {
  * mainThread geht nur weg wenna ein INTR bekommt (vom ctrl+c z.b.)
  */
 void Server::waitExit() {
-	printf("waiting for main thread exit\n");  // 
+	DEBUGF("Server::waitExit() waiting for main thread exit"); 
 	while(Server::isrunning){
 		printf(".");
 		sleep(1);
 	}
 	// lock ??
-	printf("waiting for client threads\n");
+	DEBUGF("Server::waitExit() waiting for client threads");
 	while(true) {
 		if(Server::clients.empty()) {
 			break;
 		}
 		for (std::map<int,pthread_t>::iterator it=Server::clients.begin(); it!=Server::clients.end(); ++it) {
-			printf("%d:%lu\n",it->first,it->second);
+			DEBUGF("%d:%lu",it->first,it->second);
 		}
 		sleep(1);
 	}
-	printf("done\n");
+	DEBUGF("Server::waitExit done");
 }
 
 void Server::clientDone(int clientID) {
+#warning das is nicht threadsafe!
 	Server::clients.erase(clientID);
 }
 
+void Server::close() {
+	DEBUGF("Server::close()");
+	if(Server::isrunning) {
+		ERRORF("Server::close() main thread still running!"); // vorher waitExit aufrufen!!!
+		abort();
+	}
+	DEBUGF("Server::close tcp_so:%d", this->tcp_so);
+	::close(this->tcp_so);
+#ifdef HAVE_WEBSOCKET
+	DEBUGF("Server::close ws_so:%d", this->ws_so);
+	::close(this->ws_so);
+#endif
+}

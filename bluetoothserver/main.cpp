@@ -156,7 +156,7 @@ void deletePlatine()
 
 void signalHandler(int signo, siginfo_t *p, void *ucontext)
 {
-	printf("signalHandler\n");
+	printf("main.cpp: signalHandler\n");
 	/*
 	// TODO: programm nicht gleich killen - exit-msg an die clients schicken
 	// deletePlatine();
@@ -344,7 +344,12 @@ int main(int argc, char *argv[])
 #endif
 
 	int port=3030;
-	Server server(port);
+#ifdef HAVE_WEBSOCKET
+	int wsPort=3031; // Browser: WebSocket + JSON
+#else
+	int wsPort=0;
+#endif
+	Server server(port, wsPort);
 	try {
 		server.run();
 	} catch(std::runtime_error &e) {

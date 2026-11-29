@@ -14,15 +14,22 @@ class Server
 #endif
  {
 public:
-	Server(int port);
-	virtual ~Server() {};
-	virtual int accept();
+	/// @param wsPort port für Browser Clients (WebSocket + JSON), 0 = aus
+	Server(int port, int wsPort=0);
+	virtual ~Server() {this->close(); };
+	virtual int accept(bool &useWSProtocol);
 	void run();
 	static void setExit();
 	static void waitExit();
 	static void clientDone(int clientID);
+	void close();
 private:
 	int tcp_so;
+#ifdef HAVE_WEBSOCKET
+	int ws_so; // -1: kein websocket port
+#endif
+	// accept() hat zuletzt eine verbindung am websocket port angenommen
+	static int createListenSocket(int port);
 	// für IDs
 	int clientID_counter;
 	// mapping clientID => pthreadID
@@ -34,6 +41,7 @@ private:
 struct startupdata_t {
 	int clientID;
 	int so;
+	bool ws; // verbindung kam am websocket port -> WScommClient (json) statt BTcommClient
 };
 
 #endif
