@@ -214,7 +214,7 @@ private:
 		std::string tok=this->s.substr(start, this->pos - start);
 		if(isInt && tok.size() <= 15) {
 			v.isInt=true;
-			v.ival=strtoll(tok.c_str(), NULL, 10);
+			v.ival=strtol(tok.c_str(), NULL, 10);
 		}
 	}
 
