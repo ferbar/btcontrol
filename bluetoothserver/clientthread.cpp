@@ -119,17 +119,7 @@ void ClientThread::run()
 	utils::setThreadClientID(this->clientID);
 	NOTICEF("%d:socket accepted sending welcome msg",this->clientID);
 	hardware->clientConnected();
-	FBTCtlMessage heloReply(messageTypeID("HELO"));
-#ifdef ESP32
-	heloReply["name"]="esp32 server";
-#else
-	heloReply["name"]="my bt server";
-#endif
-	heloReply["version"]="0.9";
-	heloReply["protohash"]=messageLayouts.protocolHash;
-	// heloReply.dump();
-	this->client->sendMessage(heloReply);
-	heloReply.clear(); // brauch ma nachher nichtmehr
+	this->client->handshake();
 
 	int nLokdef=0;
 	while(lokdef[nLokdef].addr) nLokdef++;

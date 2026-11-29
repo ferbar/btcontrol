@@ -25,6 +25,8 @@ public:
 	virtual void sendMessage(const FBTCtlMessage &msg)=0;
     virtual FBTCtlMessage readMessage()=0;
 
+    virtual void handshake()=0;
+
     virtual void readSelect();
 
     virtual void close();
@@ -47,7 +49,7 @@ public:
 	using ProtocolClient::ProtocolClient; // constructor vererben
 	void sendMessage(const FBTCtlMessage &msg);
 	FBTCtlMessage readMessage();
-
+    virtual void handshake();
 };
 
 #endif

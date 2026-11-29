@@ -20,15 +20,8 @@
  * BTcomm client für jeden client ein thread
  * 
  */
-#include <stdio.h>
-#include <stdlib.h>
-#include <strings.h>
-#include <string.h>
-#include <assert.h>
 #include "BTcommClient.h"
 #include <stdexcept>
-
-#include <errno.h>
 
 #ifdef INCL_BT
 #include "BTUtils.h"
@@ -105,6 +98,20 @@ FBTCtlMessage BTcommClient::readMessage()
 	cmd.dump();
 #endif
 	return cmd;
+}
+
+void BTcommClient::handshake()
+{
+	FBTCtlMessage heloReply(messageTypeID("HELO"));
+#ifdef ESP32
+	heloReply["name"]="esp32 server";
+#else
+	heloReply["name"]="my bt server";
+#endif
+	heloReply["version"]="0.9";
+	heloReply["protohash"]=messageLayouts.protocolHash;
+	// heloReply.dump();
+	this->sendMessage(heloReply);
 }
 
 void ProtocolClient::readSelect()
