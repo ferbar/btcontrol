@@ -116,6 +116,7 @@ const S = process.argv[2] || '.'; // Verzeichnis für die Screenshots
   assert.equal(await page.textContent('#infoHost'), '127.0.0.1');
   assert.equal(await page.locator('#locoSel').isVisible(), false);   // nur eine lok -> keine auswahl
   await page.screenshot({ path: S + '/ui_4_menu.png' });
+  assert.equal(await page.locator('#volRow').isVisible(), false);   // dieser server kennt keinen sound-CV
   await page.click('#menuClose');
   assert.equal(await page.locator('#menu').isVisible(), false);
 
@@ -133,19 +134,23 @@ const S = process.argv[2] || '.'; // Verzeichnis für die Screenshots
 
   // akku: POM(cv=-20) -> cv 500, POM(cv=500) -> 204 von 255 = 80 %. (der echte server kennt hier keinen akku -> antworten werden umgeschrieben)
   const page2 = await browser.newPage({ viewport: { width: 390, height: 800 } });
+  const volSets = [];   // werte die der regler per POM setzt
   await page2.routeWebSocket('ws://127.0.0.1:3041/', (ws) => {
     const server = ws.connectToServer();
-    const pending = [];   // cv der POM requests - der server antwortet der reihe nach, wir tauschen nur den wert aus
+    const pending = [];   // POM requests - der server antwortet der reihe nach, wir tauschen nur den wert der antwort aus
     ws.onMessage((m) => {
       const j = JSON.parse(m);
-      if (j.type === 'POM') pending.push(j.cv);
+      if (j.type === 'POM') { pending.push(j); if (j.cv === 266 && j.value !== -1) volSets.push(j.value); }
       server.send(m);
     });
     server.onMessage((m) => {
       const j = JSON.parse(m);
       if (j.type === 'POM_REPLY') {
-        const cv = pending.shift();
-        j.value = cv === -20 ? 500 : cv === 500 ? 204 : j.value;
+        const q = pending.shift();
+        if (q.cv === -20) j.value = 500;                                      // CV_CV_BAT -> cv 500
+        else if (q.cv === 500) j.value = 204;                                 // 204/255 = 80 %
+        else if (q.cv === -10) j.value = 266;                                 // CV_CV_SOUND_VOL -> cv 266
+        else if (q.cv === 266) j.value = q.value === -1 ? 128 : q.value;      // lautstärke lesen / setzen
         m = JSON.stringify(j);
       }
       ws.send(m);
@@ -155,6 +160,32 @@ const S = process.argv[2] || '.'; // Verzeichnis für die Screenshots
   await page2.waitForFunction(() => document.getElementById('bat').textContent === 'Akku 80 %', null, { timeout: 8000 });
   console.log('akku:', await page2.textContent('#bat'));
   await page2.screenshot({ path: S + '/ui_5_battery.png' });
+
+  // menü button: fix rechts oben
+  const mb = await page2.locator('#menuBtn').boundingBox();
+  assert.equal(await page2.$eval('.topbar', (e) => getComputedStyle(e).position), 'fixed');
+  assert.ok(mb.y <= 16 && 390 - (mb.x + mb.width) <= 16, 'menü button rechts oben: ' + JSON.stringify(mb));
+  await page2.evaluate(() => window.scrollTo(0, 1000));
+  assert.ok(Math.abs((await page2.locator('#menuBtn').boundingBox()).y - mb.y) < 1);   // bleibt beim scrollen
+
+  // lautstärke-regler im menü: 128/255 = 50 %, ziehen setzt per POM(cv=266)
+  await page2.click('#menuBtn');
+  await page2.waitForFunction(() => !document.getElementById('volRow').hidden);
+  assert.equal(await page2.inputValue('#vol'), '128');
+  assert.equal(await page2.textContent('#volVal'), '50 %');
+  await page2.locator('#vol').fill('200');
+  await page2.waitForFunction(() => document.getElementById('volVal').textContent === '78 %');
+  await page2.waitForTimeout(300);
+  assert.equal(volSets[volSets.length - 1], 200);
+  console.log('lautstärke gesetzt:', volSets.join(','));
+  await page2.screenshot({ path: S + '/ui_6_menu_volume.png' });
+
+  // vollbild (headless chromium kann das)
+  assert.equal(await page2.locator('#fsBtn').isVisible(), true);
+  await page2.click('#fsBtn');
+  await page2.waitForFunction(() => document.fullscreenElement !== null, null, { timeout: 3000 });
+  console.log('vollbild: an');
+  await page2.evaluate(() => document.exitFullscreen());
   await page2.close();
 
   console.log('JS-Fehler:', errors.length ? errors : 'keine');

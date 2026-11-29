@@ -53,7 +53,9 @@
   .hint { color: var(--muted); font-size: .85rem; margin: 6px 0 0; }
   /* schneller/langsamer: touch-action none => der Browser startet beim Wischen kein Scrollen (pointercancel), man darf den Finger bewegen */
   .pair button { touch-action: none; }
-  .topbar { display: flex; }
+  .topbar { position: fixed; top: 8px; right: 8px; z-index: 10; }   /* immer rechts oben, liegt über der Lok-Karte */
+  .topbar button { box-shadow: 0 1px 4px rgba(0, 0, 0, .2); }
+  .loco { padding-right: 48px; }                                     /* Platz für den Menü-Button */
   button.icon { font-size: 1.4rem; line-height: 1; padding: 8px 12px; }
   dialog { padding: 0; width: min(420px, calc(100vw - 32px)); background: var(--card); color: var(--text);
            border: 1px solid var(--line); border-radius: 12px; }
@@ -62,6 +64,7 @@
   .dlg h2 { font-size: 1.1rem; margin: 0; flex: 1; }
   .dlg label { display: grid; gap: 4px; }
   .dlg label[hidden] { display: none; }
+  .dlg input[type=range] { width: 100%; accent-color: var(--accent); }
   .dlg select { font: inherit; padding: 8px; background: var(--bg); color: var(--text); border: 1px solid var(--line); border-radius: 6px; }
   dl { display: grid; grid-template-columns: auto 1fr; gap: 4px 12px; margin: 0; }
   dt { color: var(--muted); }
@@ -110,6 +113,9 @@
   <div class="dlg">
     <div class="row"><h2 id="menuTitle">Info</h2><button id="menuClose" class="icon" aria-label="Schließen">✕</button></div>
     <label id="locoSelRow" hidden>Lok <select id="locoSel"></select></label>
+    <label id="volRow" hidden><span>Lautstärke <output id="volVal"></output></span>
+      <input type="range" id="vol" min="0" max="255" step="1" aria-label="Lautstärke"></label>
+    <button id="fsBtn" hidden>Vollbild</button>
     <dl>
       <dt>Hostname</dt><dd id="infoHost"></dd>
       <dt>Adresse</dt><dd id="infoUrl"></dd>
@@ -128,6 +134,7 @@ const MAX_SPEED = 255;           // server: currspeed 0..255, Schritt 5
 const PING_MS = 1000;            // server hat 10s RX-Timeout -> 1s PING hält die Verbindung offen
 const RETRY_MS = 3000;           // Wartezeit bis zum nächsten Verbindungsversuch
 const BAT_MS = 10000;            // Akku-Abfrage (POM)
+const CV_CV_SOUND_VOL = -10;     // POM mit cv=CV_CV_SOUND_VOL liefert die CV-Nummer der Lautstärke (-1: kein Sound)
 const CV_CV_BAT = -20;           // POM mit cv=CV_CV_BAT liefert die CV-Nummer vom Akku-Wert (-1: keine Akku-Messung)
 const REPEAT_MS = 200;           // Wiederholrate beim Halten von schneller/langsamer
 
@@ -164,6 +171,18 @@ $('menuBtn').addEventListener('click', () => $('menu').showModal());
 $('menuClose').addEventListener('click', () => $('menu').close());
 $('menu').addEventListener('click', (e) => { if (e.target === $('menu')) $('menu').close(); });   // klick auf den Hintergrund
 
+// Vollbild: geht nicht überall (z.B. nicht auf dem iPhone) -> Button nur wenn der Browser es kann
+const fsEnabled = document.fullscreenEnabled || document.webkitFullscreenEnabled;
+$('fsBtn').hidden = !fsEnabled;
+$('fsBtn').addEventListener('click', async () => {
+  try {
+    if (document.fullscreenElement) await document.exitFullscreen();
+    else await (document.documentElement.requestFullscreen || document.documentElement.webkitRequestFullscreen).call(document.documentElement);
+  } catch (e) { console.warn('fullscreen', e); }
+  $('menu').close();
+});
+document.addEventListener('fullscreenchange', () => { $('fsBtn').textContent = document.fullscreenElement ? 'Vollbild beenden' : 'Vollbild'; });
+
 function setConnectedUi(on) {
   for (const id of ['locoCard', 'drive', 'funcCard', 'stop']) $(id).hidden = !on;
   $('headCard').hidden = on;
@@ -175,6 +194,7 @@ function setConnectedUi(on) {
     $('infoPing').textContent = '–';
     $('infoServer').textContent = '–';
     $('locoSelRow').hidden = true;
+    $('volRow').hidden = true;
   }
 }
 
@@ -260,10 +280,45 @@ async function refreshBat() {
   $('bat').textContent = r.value >= 0 ? `Akku ${Math.round(Math.min(r.value, 255) * 100 / 255)} %` : '';
 }
 
+// ---- Lautstärke: wie beim Akku, POM(cv=CV_CV_SOUND_VOL) -> CV-Nummer, POM(cv, -1) liest, POM(cv, 0..255) setzt ----
+let volCv = -1;
+const volText = (v) => `${Math.round(v * 100 / 255)} %`;
+async function loadVolume() {
+  const l = loco;
+  if (!l) return;
+  const r1 = await cmd('POM', { addr: l.addr, cv: CV_CV_SOUND_VOL, value: -1 });
+  if (loco !== l || !r1 || r1.type !== 'POM_REPLY' || r1.value <= 0) return;
+  const r2 = await cmd('POM', { addr: l.addr, cv: r1.value, value: -1 });
+  if (loco !== l || !r2 || r2.type !== 'POM_REPLY' || r2.value < 0) return;
+  volCv = r1.value;
+  $('vol').value = r2.value;
+  $('volVal').textContent = volText(r2.value);
+  $('volRow').hidden = false;
+}
+// beim Ziehen: höchstens 1 Command gleichzeitig offen, der letzte Wert gewinnt
+let volPending = null, volSending = false;
+async function sendVolume(v) {
+  volPending = v;
+  if (volSending) return;
+  volSending = true;
+  while (volPending !== null && loco && volCv > 0) {
+    const x = volPending;
+    volPending = null;
+    await cmd('POM', { addr: loco.addr, cv: volCv, value: x });
+  }
+  volSending = false;
+}
+$('vol').addEventListener('input', () => {
+  $('volVal').textContent = volText($('vol').value);
+  sendVolume(Number($('vol').value));
+});
+
 // ---- Lok laden ----
 async function loadLoco(l) {
   loco = l;
   batCv = null;
+  volCv = -1;
+  $('volRow').hidden = true;
   $('bat').textContent = '';
   $('locoName').textContent = l.name || ('Lok ' + l.addr);
   state = { speed: 0, dir: 1, functions: l.functions };
@@ -287,6 +342,7 @@ async function loadLoco(l) {
   render();
 
   refreshBat();
+  loadVolume();
 
   // Bild (kleines png) - Fehler sind egal, z.B. wenn die Datei am Server fehlt
   try { localStorage.setItem(STORE_KEY, String(l.addr)); } catch (_) {}
