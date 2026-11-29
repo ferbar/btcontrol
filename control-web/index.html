@@ -1,0 +1,295 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>btcontrol</title>
+<style>
+  :root {
+    --bg: #f3f4f6; --card: #fff; --text: #111827; --muted: #6b7280; --line: #d1d5db;
+    --accent: #2563eb; --accent-text: #fff; --on: #16a34a; --on-text: #fff;
+    --stop: #dc2626; --stop-text: #fff; --disabled: .4;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg: #0f172a; --card: #1e293b; --text: #f1f5f9; --muted: #94a3b8; --line: #334155;
+            --accent: #3b82f6; --on: #22c55e; --on-text: #052e16; --stop: #ef4444; }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 16px/1.4 system-ui, sans-serif; }
+  main { max-width: 520px; margin: 0 auto; padding: 16px; display: grid; gap: 12px; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 14px; }
+  h1 { font-size: 1.1rem; margin: 0; }
+  .row { display: flex; gap: 8px; align-items: center; }
+  .row > * { min-width: 0; }
+  input[type=text] { flex: 1; padding: 10px; border: 1px solid var(--line); border-radius: 8px;
+                     background: var(--bg); color: var(--text); font: inherit; }
+  button { font: inherit; padding: 12px 14px; border-radius: 10px; border: 1px solid var(--line);
+           background: var(--card); color: var(--text); cursor: pointer; touch-action: manipulation;
+           -webkit-user-select: none; user-select: none; }
+  button.primary { background: var(--accent); color: var(--accent-text); border-color: transparent; }
+  button:disabled { opacity: var(--disabled); cursor: not-allowed; }
+  button:focus-visible, input:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+  #status { color: var(--muted); font-size: .9rem; min-height: 1.3em; }
+  #status.err { color: var(--stop); }
+  .loco { display: flex; gap: 12px; align-items: center; }
+  .loco img { width: 96px; height: 64px; object-fit: contain; background: var(--bg); border-radius: 8px; }
+  .loco img[hidden] { display: none; }
+  .loco select { font: inherit; padding: 6px; background: var(--bg); color: var(--text); border: 1px solid var(--line); border-radius: 6px; }
+  #locoName { font-weight: 600; }
+  .speed { text-align: center; }
+  #speedVal { font-size: 3rem; font-weight: 700; font-variant-numeric: tabular-nums; line-height: 1.1; }
+  #speedVal small { font-size: 1rem; color: var(--muted); font-weight: 400; }
+  .bar { height: 10px; background: var(--bg); border-radius: 5px; overflow: hidden; margin-top: 6px; }
+  .bar > div { height: 100%; width: 0; background: var(--accent); transition: width .15s; }
+  .pair { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  .pair button { font-size: 1.3rem; padding: 22px 10px; }
+  button.dir { width: 100%; margin-top: 10px; }
+  button.stop { width: 100%; background: var(--stop); color: var(--stop-text); border-color: transparent;
+                font-size: 1.4rem; font-weight: 700; padding: 22px; letter-spacing: .05em; }
+  #funcs { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 8px; }
+  #funcs button { text-align: left; }
+  #funcs button[aria-pressed=true] { background: var(--on); color: var(--on-text); border-color: transparent; }
+  #funcs .ico { margin-right: 6px; }
+  .hint { color: var(--muted); font-size: .85rem; margin: 6px 0 0; }
+</style>
+</head>
+<body>
+<main>
+  <section class="card">
+    <h1>btcontrol</h1>
+    <div class="row" style="margin-top:10px">
+      <input type="text" id="url" aria-label="WebSocket Adresse" spellcheck="false" autocomplete="off">
+      <button id="connect" class="primary">Verbinden</button>
+    </div>
+    <div id="status" role="status" aria-live="polite">nicht verbunden</div>
+  </section>
+
+  <section class="card" id="locoCard" hidden>
+    <div class="loco">
+      <img id="locoImg" alt="" hidden>
+      <div>
+        <div id="locoName"></div>
+        <select id="locoSel" aria-label="Lok" hidden></select>
+        <div class="hint" id="ping"></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="card" id="drive" hidden>
+    <div class="speed">
+      <div id="speedVal" aria-live="off">0 <small>%</small></div>
+      <div class="bar"><div id="speedBar"></div></div>
+    </div>
+    <div class="pair" style="margin-top:12px">
+      <button id="slower" aria-label="Langsamer">− langsamer</button>
+      <button id="faster" aria-label="Schneller" class="primary">schneller +</button>
+    </div>
+    <button id="dir" class="dir"></button>
+    <p class="hint" id="dirHint" hidden>Richtung wechseln geht nur im Stillstand.</p>
+  </section>
+
+  <section class="card" id="funcCard" hidden>
+    <div id="funcs"></div>
+  </section>
+
+  <button id="stop" class="stop" disabled>NOTSTOP</button>
+</main>
+
+<script type="module">
+import { BtSocket } from './btsocket.js';
+
+const $ = (id) => document.getElementById(id);
+const MAX_SPEED = 255;           // server: currspeed 0..255, Schritt 5
+const PING_MS = 1000;            // server hat 10s RX-Timeout -> 1s PING hält die Verbindung offen
+const REPEAT_MS = 200;           // Wiederholrate beim Halten von schneller/langsamer
+
+// Funktionsnamen kommen als "<typ><name>": s=Sound l=Licht m=Motor p=Pantho (siehe conf/btserver.conf)
+const ICONS = { s: '🔊', l: '💡', m: '⚙️', p: '⚡' };
+function splitFuncName(name) {
+  if (name.length > 1 && ICONS[name[0]] && !/[a-zäöü]/.test(name[1])) {
+    return { icon: ICONS[name[0]], label: name.slice(1) };
+  }
+  return { icon: '', label: name };
+}
+
+let bt = null;
+let pingTimer = null;
+let loco = null;                 // {addr, name, imgname, ...}
+let state = { speed: 0, dir: 1, functions: 0 };
+
+$('url').value = `ws://${location.hostname || 'localhost'}:3031/`;
+
+function setStatus(text, isErr = false) {
+  $('status').textContent = text;
+  $('status').classList.toggle('err', isErr);
+}
+
+function setConnectedUi(on) {
+  $('connect').textContent = on ? 'Trennen' : 'Verbinden';
+  $('url').disabled = on;
+  for (const id of ['locoCard', 'drive', 'funcCard']) $(id).hidden = !on;
+  $('stop').disabled = !on;
+  if (!on) {
+    $('funcs').replaceChildren();
+    $('locoImg').hidden = true;
+    $('ping').textContent = '';
+  }
+}
+
+// ---- Status vom Server (STATUS_REPLY.info[]) ----
+// speed: 0 wird als Richtung (+1/-1) geschickt, sonst speed*dir. Geschwindigkeiten sind Vielfache von 5.
+function applyStatus(info) {
+  if (!loco) return;
+  const me = info.find((i) => i.addr === loco.addr);   // enthält nur geänderte Loks, kann leer sein
+  if (!me) return;
+  state.dir = me.speed < 0 ? -1 : 1;
+  state.speed = Math.abs(me.speed) <= 1 ? 0 : Math.abs(me.speed);
+  state.functions = me.functions;
+  render();
+}
+
+function render() {
+  const pct = Math.round((state.speed / MAX_SPEED) * 100);
+  $('speedVal').firstChild.textContent = pct + ' ';
+  $('speedBar').style.width = pct + '%';
+  $('dir').textContent = state.dir > 0 ? 'Richtung: vorwärts ▶  (wechseln)' : 'Richtung: ◀ rückwärts  (wechseln)';
+  const moving = state.speed !== 0;
+  $('dir').disabled = moving;          // server bricht die Verbindung ab wenn DIR bei speed != 0 kommt
+  $('dirHint').hidden = !moving;
+  $('slower').disabled = !moving;
+  $('faster').disabled = state.speed >= MAX_SPEED;
+  for (const b of $('funcs').children) {
+    b.setAttribute('aria-pressed', (state.functions >> b.dataset.nr) & 1 ? 'true' : 'false');
+  }
+}
+
+// ---- Kommandos ----
+async function cmd(name, fields) {
+  if (!bt) return;
+  try {
+    const r = await bt.request(name, fields);
+    if (r.type === 'STATUS_REPLY') applyStatus(r.info);
+    return r;
+  } catch (e) {
+    // Verbindung weg -> onclose räumt auf
+    console.warn(name, e);
+  }
+}
+
+// gedrückt halten = wiederholen, aber nie mehr als 1 Command gleichzeitig offen
+function holdButton(btn, name) {
+  let timer = null, busy = false;
+  const fire = async () => {
+    if (busy || btn.disabled || !loco) return;
+    busy = true;
+    await cmd(name, { addr: loco.addr });
+    busy = false;
+  };
+  const stop = () => { clearInterval(timer); timer = null; };
+  btn.addEventListener('pointerdown', (e) => {
+    if (e.button > 0) return;
+    e.preventDefault();
+    btn.setPointerCapture(e.pointerId);
+    fire(); stop(); timer = setInterval(fire, REPEAT_MS);
+  });
+  for (const ev of ['pointerup', 'pointercancel', 'lostpointercapture']) btn.addEventListener(ev, stop);
+  btn.addEventListener('contextmenu', (e) => e.preventDefault());
+  // Tastatur (Enter/Leertaste) = 1 Schritt
+  btn.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); fire(); } });
+}
+holdButton($('faster'), 'ACC');
+holdButton($('slower'), 'BREAK');
+
+$('dir').addEventListener('click', () => loco && cmd('DIR', { addr: loco.addr, dir: -state.dir }));
+$('stop').addEventListener('click', () => loco && cmd('STOP', { addr: loco.addr }));
+
+// ---- Lok laden ----
+async function loadLoco(l) {
+  loco = l;
+  $('locoName').textContent = l.name || ('Lok ' + l.addr);
+  state = { speed: 0, dir: 1, functions: l.functions };
+  applyStatus([l]);
+
+  const fr = await bt.request('GETFUNCTIONS', { addr: l.addr });
+  const box = $('funcs');
+  box.replaceChildren();
+  fr.info.forEach((f, nr) => {
+    if (!f.name) return;               // leere Namen = Funktion nicht belegt
+    const { icon, label } = splitFuncName(f.name);
+    const b = document.createElement('button');
+    b.dataset.nr = nr;
+    b.setAttribute('aria-pressed', 'false');
+    b.innerHTML = '<span class="ico"></span><span class="lbl"></span>';
+    b.querySelector('.ico').textContent = icon;
+    b.querySelector('.lbl').textContent = label;
+    b.addEventListener('click', () => cmd('SETFUNC', { addr: l.addr, funcnr: nr, value: (state.functions >> nr) & 1 ? 0 : 1 }));
+    box.append(b);
+  });
+  render();
+
+  // Bild (kleines png) - Fehler sind egal, z.B. wenn die Datei am Server fehlt
+  $('locoImg').hidden = true;
+  if (l.imgname) {
+    try {
+      const r = await bt.request('GETIMAGE', { imgname: l.imgname });
+      if (r.img.length) {
+        $('locoImg').src = 'data:image/png;base64,' + r.img;   // img ist im json base64
+        $('locoImg').hidden = false;
+      }
+    } catch (e) { /* ohne Bild weiter */ }
+  }
+}
+
+// ---- Verbinden / Trennen ----
+async function connect() {
+  $('connect').disabled = true;
+  setStatus('verbinde …');
+  try {
+    bt = new BtSocket($('url').value.trim());
+    const mine = bt;
+    bt.onclose = (e) => {
+      if (bt !== mine) return;
+      cleanup();
+      setStatus('Verbindung getrennt' + (e && e.reason ? ': ' + e.reason : ''), true);
+    };
+    const helo = await bt.connect();                       // wartet auf HELO vom Server
+    setStatus(`verbunden: ${helo.name} (v${helo.version})`);
+    setConnectedUi(true);
+
+    const locos = await bt.request('GETLOCOS');
+    if (!locos.info.length) throw new Error('keine Lok definiert (lokdef.csv)');
+    const sel = $('locoSel');
+    sel.replaceChildren(...locos.info.map((l, i) => new Option(`${l.name} (${l.addr})`, i)));
+    sel.hidden = locos.info.length < 2;
+    sel.onchange = () => loadLoco(locos.info[sel.value]);
+    await loadLoco(locos.info[0]);
+
+    pingTimer = setInterval(async () => {
+      const t0 = performance.now();
+      const r = await cmd('PING');
+      if (r) $('ping').textContent = `Ping ${Math.round(performance.now() - t0)} ms`;
+    }, PING_MS);
+  } catch (e) {
+    console.error(e);
+    const was = bt;
+    cleanup();
+    if (was) try { was.close(); } catch (_) {}
+    setStatus(String(e.message || e), true);
+  } finally {
+    $('connect').disabled = false;
+  }
+}
+
+function cleanup() {
+  clearInterval(pingTimer); pingTimer = null;
+  bt = null; loco = null;
+  setConnectedUi(false);
+}
+
+$('connect').addEventListener('click', () => {
+  if (bt) { const b = bt; cleanup(); b.close(); setStatus('nicht verbunden'); }
+  else connect();
+});
+</script>
+</body>
+</html>
