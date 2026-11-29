@@ -14,7 +14,7 @@ und der Fehlermeldung als Begründung. Neue Messages in `protocol.dat` brauchen 
 
 | Datei | |
 |---|---|
-| `index.html` | die Steuerung: Verbinden, PING 1x/s, schneller/langsamer (gedrückt halten wiederholt), Richtung, Notstop, Functions |
+| `index.html` | die Steuerung: verbindet automatisch, PING 1x/s, schneller/langsamer (gedrückt halten wiederholt), Richtung, Notstop, Functions |
 | `btsocket.js` | WebSocket/JSON-Transport (`connect()`, `request()`, `send()`) |
 | `test/test_jsonmessage.cpp` | Unit Test für `bluetoothserver/jsonmessage.cpp` (Kommando in der Datei) |
 | `test/test_btserver.mjs` | Test gegen laufenden btserver inkl. Fehlerfälle und altem Port 3030 (Node >= 22) |
@@ -23,7 +23,8 @@ und der Fehlermeldung als Begründung. Neue Messages in `protocol.dat` brauchen 
 ## Deployment (z.B. lighttpd am Raspberry Pi)
 
 `index.html` und `btsocket.js` in ein Verzeichnis des Webservers kopieren und per **http** öffnen
-(ES-Module gehen nicht über `file://`). Die Seite verbindet sich mit `ws://<hostname der seite>:3031/`.
+(ES-Module gehen nicht über `file://`). Die Seite verbindet sich beim Laden automatisch mit `ws://<hostname der seite>:3031/` (zum Testen überschreibbar mit `?ws=ws://host:port/`). Bei Verbindungsverlust
+wird alle 3 s neu verbunden, die zuletzt gewählte Lok wird im Browser (localStorage) gemerkt. Der Notstop-Button erscheint nur bei bestehender Verbindung.
 
 Der btserver prüft beim WebSocket-Handshake den `Origin` Header: die Seite muss vom selben Host kommen wie der
 WebSocket (sonst 403), damit nicht jede beliebige Webseite im Browser die Lok steuern kann.

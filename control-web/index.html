@@ -57,10 +57,6 @@
 <main>
   <section class="card">
     <h1>btcontrol</h1>
-    <div class="row" style="margin-top:10px">
-      <input type="text" id="url" aria-label="WebSocket Adresse" spellcheck="false" autocomplete="off">
-      <button id="connect" class="primary">Verbinden</button>
-    </div>
     <div id="status" role="status" aria-live="polite">nicht verbunden</div>
   </section>
 
@@ -92,7 +88,7 @@
     <div id="funcs"></div>
   </section>
 
-  <button id="stop" class="stop" disabled>NOTSTOP</button>
+  <button id="stop" class="stop" hidden>NOTSTOP</button>
 </main>
 
 <script type="module">
@@ -101,6 +97,7 @@ import { BtSocket } from './btsocket.js';
 const $ = (id) => document.getElementById(id);
 const MAX_SPEED = 255;           // server: currspeed 0..255, Schritt 5
 const PING_MS = 1000;            // server hat 10s RX-Timeout -> 1s PING hält die Verbindung offen
+const RETRY_MS = 3000;           // Wartezeit bis zum nächsten Verbindungsversuch
 const REPEAT_MS = 200;           // Wiederholrate beim Halten von schneller/langsamer
 
 // Funktionsnamen kommen als "<typ><name>": s=Sound l=Licht m=Motor p=Pantho (siehe conf/btserver.conf)
@@ -117,7 +114,10 @@ let pingTimer = null;
 let loco = null;                 // {addr, name, imgname, ...}
 let state = { speed: 0, dir: 1, functions: 0 };
 
-$('url').value = `ws://${location.hostname || 'localhost'}:3031/`;
+// Adresse vom WebSocket: derselbe Host wie die Seite (der Server prüft den Origin), Port 3031. ?ws=ws://host:port/ überschreibt (Tests)
+const WS_URL = new URLSearchParams(location.search).get('ws') || `ws://${location.hostname || 'localhost'}:3031/`;
+const STORE_KEY = 'btcontrol.loco';   // zuletzt gewählte Lok (Adresse), nur eine Bequemlichkeit - ohne localStorage gehts auch
+let retryTimer = null;
 
 function setStatus(text, isErr = false) {
   $('status').textContent = text;
@@ -125,10 +125,7 @@ function setStatus(text, isErr = false) {
 }
 
 function setConnectedUi(on) {
-  $('connect').textContent = on ? 'Trennen' : 'Verbinden';
-  $('url').disabled = on;
-  for (const id of ['locoCard', 'drive', 'funcCard']) $(id).hidden = !on;
-  $('stop').disabled = !on;
+  for (const id of ['locoCard', 'drive', 'funcCard', 'stop']) $(id).hidden = !on;
   if (!on) {
     $('funcs').replaceChildren();
     $('locoImg').hidden = true;
@@ -228,6 +225,7 @@ async function loadLoco(l) {
   render();
 
   // Bild (kleines png) - Fehler sind egal, z.B. wenn die Datei am Server fehlt
+  try { localStorage.setItem(STORE_KEY, String(l.addr)); } catch (_) {}
   $('locoImg').hidden = true;
   if (l.imgname) {
     try {
@@ -240,17 +238,22 @@ async function loadLoco(l) {
   }
 }
 
-// ---- Verbinden / Trennen ----
+// ---- Verbinden: automatisch beim Laden, bei Verbindungsverlust nach RETRY_MS neu ----
+function retryLater(msg) {
+  setStatus(`${msg} – neuer Versuch in ${RETRY_MS / 1000} s`, true);
+  clearTimeout(retryTimer);
+  retryTimer = setTimeout(connect, RETRY_MS);
+}
+
 async function connect() {
-  $('connect').disabled = true;
   setStatus('verbinde …');
   try {
-    bt = new BtSocket($('url').value.trim());
+    bt = new BtSocket(WS_URL);
     const mine = bt;
     bt.onclose = (e) => {
       if (bt !== mine) return;
       cleanup();
-      setStatus('Verbindung getrennt' + (e && e.reason ? ': ' + e.reason : ''), true);
+      retryLater('Verbindung getrennt' + (e && e.reason ? ': ' + e.reason : ''));
     };
     const helo = await bt.connect();                       // wartet auf HELO vom Server
     setStatus(`verbunden: ${helo.name} (v${helo.version})`);
@@ -258,11 +261,15 @@ async function connect() {
 
     const locos = await bt.request('GETLOCOS');
     if (!locos.info.length) throw new Error('keine Lok definiert (lokdef.csv)');
+    let saved = null;
+    try { saved = Number(localStorage.getItem(STORE_KEY)); } catch (_) {}
+    const idx = Math.max(0, locos.info.findIndex((l) => l.addr === saved));   // zuletzt gewählte Lok, sonst die erste
     const sel = $('locoSel');
     sel.replaceChildren(...locos.info.map((l, i) => new Option(`${l.name} (${l.addr})`, i)));
+    sel.value = idx;
     sel.hidden = locos.info.length < 2;
     sel.onchange = () => loadLoco(locos.info[sel.value]);
-    await loadLoco(locos.info[0]);
+    await loadLoco(locos.info[idx]);
 
     pingTimer = setInterval(async () => {
       const t0 = performance.now();
@@ -274,9 +281,7 @@ async function connect() {
     const was = bt;
     cleanup();
     if (was) try { was.close(); } catch (_) {}
-    setStatus(String(e.message || e), true);
-  } finally {
-    $('connect').disabled = false;
+    retryLater(String(e.message || e));
   }
 }
 
@@ -286,10 +291,7 @@ function cleanup() {
   setConnectedUi(false);
 }
 
-$('connect').addEventListener('click', () => {
-  if (bt) { const b = bt; cleanup(); b.close(); setStatus('nicht verbunden'); }
-  else connect();
-});
+connect();
 </script>
 </body>
 </html>

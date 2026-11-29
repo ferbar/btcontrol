@@ -7,13 +7,33 @@ const S = process.argv[2] || '.'; // Verzeichnis für die Screenshots
   const errors = [];
   page.on('pageerror', (e) => errors.push('pageerror: ' + e.message));
   page.on('console', (m) => { if (m.type() === 'error') errors.push('console: ' + m.text()); });
-  await page.goto('http://127.0.0.1:8080/index.html');
-  assert.equal(await page.inputValue('#url'), 'ws://127.0.0.1:3031/');
-  assert.equal(await page.locator('#stop').isDisabled(), true);
+  // kleiner TCP-Proxy 3041 -> btserver 3031, damit man die Verbindung kappen kann (Host-Header-Port egal, nur der Hostname wird geprüft)
+  const net = require('node:net');
+  const conns = new Set();
+  const proxy = net.createServer((c) => {
+    const u = net.connect(3031, '127.0.0.1');
+    conns.add(c); conns.add(u);
+    c.pipe(u); u.pipe(c);
+    for (const x of [c, u]) { x.on('error', () => {}); x.on('close', () => { c.destroy(); u.destroy(); conns.delete(c); conns.delete(u); }); }
+  });
+  const startProxy = () => new Promise((r) => proxy.listen(3041, '127.0.0.1', r));
+  const dropAll = () => { for (const c of conns) c.destroy(); };
+
+  // 1. server (proxy) noch nicht da: fehlermeldung mit retry, kein notstop, nichts zu steuern
+  await page.goto('http://127.0.0.1:8080/index.html?ws=ws://127.0.0.1:3041/');
+  await page.waitForFunction(() => document.getElementById('status').classList.contains('err'));
+  console.log('ohne server:', await page.textContent('#status'));
+  assert.match(await page.textContent('#status'), /neuer Versuch/);
+  assert.equal(await page.locator('#stop').isVisible(), false);
+  assert.equal(await page.locator('#drive').isVisible(), false);
+  assert.equal(await page.locator('#connect').count(), 0);   // kein connect button / url feld mehr
   await page.screenshot({ path: S + '/ui_0_start.png' });
 
-  await page.click('#connect');
-  await page.waitForSelector('#funcs button');
+  // 2. server kommt -> verbindet automatisch
+  await startProxy();
+  await page.waitForSelector('#funcs button', { timeout: 8000 });   // retry nach <= 3 s
+  assert.equal(await page.locator('#stop').isVisible(), true);   // notstop nur wenn verbunden
+  assert.equal(await page.evaluate(() => localStorage.getItem('btcontrol.loco')), '3');   // lok gemerkt
   console.log('status:', await page.textContent('#status'));
   console.log('loko  :', await page.textContent('#locoName'), '| bild sichtbar:', await page.locator('#locoImg').isVisible());
   const funcs = await page.$$eval('#funcs button', (bs) => bs.map((b) => `${b.dataset.nr}:${b.textContent.trim()}[${b.getAttribute('aria-pressed')}]`));
@@ -65,24 +85,21 @@ const S = process.argv[2] || '.'; // Verzeichnis für die Screenshots
   console.log('ping:', await page.textContent('#ping'));
   assert.match(await page.textContent('#ping'), /Ping \d+ ms/);
 
-  // trennen
-  await page.click('#connect');
-  assert.equal(await page.textContent('#connect'), 'Verbinden');
+  // 3. verbindung weg -> notstop weg, nach retry wieder verbunden (gleiche lok)
+  dropAll();
+  await page.waitForFunction(() => document.getElementById('status').textContent.includes('Verbindung getrennt'));
+  console.log('getrennt:', await page.textContent('#status'));
+  assert.equal(await page.locator('#stop').isVisible(), false);
   assert.equal(await page.locator('#drive').isVisible(), false);
-  // und wieder verbinden
-  await page.click('#connect');
-  await page.waitForSelector('#funcs button');
+  await page.waitForSelector('#funcs button', { timeout: 8000 });
+  assert.equal(await page.locator('#stop').isVisible(), true);
+  assert.equal((await page.textContent('#locoName')).trim(), 'raspi-lok');
   console.log('reconnect ok, status:', await page.textContent('#status'));
-  await page.click('#connect');
-
-  // falsche adresse -> fehlermeldung
-  await page.fill('#url', 'ws://127.0.0.1:3999/');
-  await page.click('#connect');
-  await page.waitForFunction(() => document.getElementById('status').classList.contains('err'));
-  console.log('falscher port:', await page.textContent('#status'));
 
   console.log('JS-Fehler:', errors.length ? errors : 'keine');
   assert.equal(errors.filter((e) => !e.includes('ERR_CONNECTION_REFUSED') && !e.includes('WebSocket')).length, 0);
   await browser.close();
+  proxy.close();
+  dropAll();
   console.log('ALLES OK');
 })().catch((e) => { console.error('FEHLER', e); process.exit(1); });
