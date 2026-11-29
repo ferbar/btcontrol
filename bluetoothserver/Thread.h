@@ -6,6 +6,10 @@ class Thread {
 public:
 	Thread() : thread(0),exited(false),autodelete(false) {};
 	virtual ~Thread() {};
+	// disable copy constructors
+	Thread(const Thread&) = delete;
+	Thread& operator=(const Thread&) = delete;
+
 	void start();
 	static int self();
 	void cancel(bool join);

@@ -28,6 +28,10 @@ void *Thread::startupThread(void *ptr) {
 	// %lu => linux ist pthread_ unsigned long
 	NOTICEF("Thread::[%x] @%p startupThread name=%s ========================================", t->getMyId(), t, t->which());
 	PRINT_FREE_HEAP("startupThread()");
+	if(t->autodelete) {
+		// auf den thead kann/muss kein join mehr warten
+		pthread_detach(t->thread);
+	}
 	t->exited=false;
 	try {
 		t->run();
@@ -104,6 +108,10 @@ void Thread::cancel(bool join) {
 		}
 #endif
 		if(join) {
+			if(this->autodelete) {
+				ERRORF("can't join a thread thats autodelete=true (this thread has been detached)");
+				abort();
+			}
 			void *ret=NULL;
 			// %lu => linux ist pthread_ unsigned long
 			DEBUGF("Thread::[%0lx] cancel() waiting to exit", TO_LONG_FORMAT this->thread);
