@@ -11,8 +11,6 @@
 #include <stdexcept>
 #include <vector>
 
-#include <boost/json.hpp>
-#include <boost/json/src.hpp> // header-only: kein -lboost_json nötig (nur in dieser einen .cpp!)
 #include "jsonmessage.h"
 #include "message_layout.h"
 #include "base64.h"
@@ -31,6 +29,29 @@ namespace {
 {
 	throw std::runtime_error(msg);
 }
+
+// ------------------------------------------------------------------------------------------------
+// utf-8
+// ------------------------------------------------------------------------------------------------
+void appendUtf8(std::string &out, uint32_t cp)
+{
+	if(cp < 0x80) {
+		out+=(char) cp;
+	} else if(cp < 0x800) {
+		out+=(char)(0xC0 | (cp >> 6));
+		out+=(char)(0x80 | (cp & 0x3F));
+	} else if(cp < 0x10000) {
+		out+=(char)(0xE0 | (cp >> 12));
+		out+=(char)(0x80 | ((cp >> 6) & 0x3F));
+		out+=(char)(0x80 | (cp & 0x3F));
+	} else {
+		out+=(char)(0xF0 | (cp >> 18));
+		out+=(char)(0x80 | ((cp >> 12) & 0x3F));
+		out+=(char)(0x80 | ((cp >> 6) & 0x3F));
+		out+=(char)(0x80 | (cp & 0x3F));
+	}
+}
+
 
 // ------------------------------------------------------------------------------------------------
 // utf-8
@@ -69,19 +90,15 @@ const char *typeName(JsonValue::Type t)
 	return "?";
 }
 
-// boost::json parst, wir kopieren in unseren (einfachen) JsonValue baum und prüfen dabei die Grenzen
 class JsonParser {
 public:
-	JsonParser(const std::string &s) : s(s) {}
+	JsonParser(const std::string &s) : s(s), pos(0) {}
 
 	JsonValue parse() {
-		boost::json::parse_options opt;
-		opt.max_depth=MAX_DEPTH;
-		boost::json::error_code ec;
-		boost::json::value jv=boost::json::parse(boost::json::string_view(this->s.data(), this->s.size()), ec, boost::json::storage_ptr(), opt);
-		if(ec) fail("invalid json: " + ec.message());
-		JsonValue v;
-		this->convert(jv, v, 0);
+		this->skipWs();
+		JsonValue v=this->parseValue(0);
+		this->skipWs();
+		if(this->pos != this->s.size()) this->error("unexpected data after json value");
 		return v;
 	}
 
@@ -91,61 +108,212 @@ private:
 	static const size_t MAX_ITEMS=256;
 
 	const std::string &s;
+	size_t pos;
 
-	void convert(const boost::json::value &jv, JsonValue &v, int depth) {
-		if(depth > MAX_DEPTH) fail("invalid json: nested too deep");
-		switch(jv.kind()) {
-			case boost::json::kind::null:
-				v.type=JsonValue::Null;
-				break;
-			case boost::json::kind::bool_:
-				v.type=JsonValue::Bool;
-				break;
-			case boost::json::kind::int64:
-				v.type=JsonValue::Number;
-				v.isInt=true;
-				v.ival=jv.get_int64();
-				break;
-			case boost::json::kind::uint64: // > INT64_MAX
-			case boost::json::kind::double_:
-				v.type=JsonValue::Number; // isInt=false: kein 32 bit integer
-				break;
-			case boost::json::kind::string:
-				v.type=JsonValue::String;
-				v.str.assign(jv.get_string().data(), jv.get_string().size());
-				break;
-			case boost::json::kind::array: {
-				const boost::json::array &arr=jv.get_array();
-				if(arr.size() > MAX_ITEMS) fail("invalid json: too many array items");
-				v.type=JsonValue::Array;
-				v.items.resize(arr.size());
-				for(size_t i=0; i < arr.size(); i++) this->convert(arr[i], v.items[i], depth+1);
-				break;
-			}
-			case boost::json::kind::object: {
-				const boost::json::object &obj=jv.get_object();
-				if(obj.size() > MAX_ITEMS) fail("invalid json: too many object members");
-				v.type=JsonValue::Object;
-				v.items.resize(obj.size());
-				size_t i=0;
-				for(boost::json::object::const_iterator it=obj.begin(); it != obj.end(); ++it, i++) {
-					v.keys.push_back(std::string(it->key().data(), it->key().size()));
-					this->convert(it->value(), v.items[i], depth+1);
-				}
-				break;
-			}
+	void error(const std::string &msg) {
+		fail("invalid json: " + msg + " at position " + std::to_string(this->pos));
+	}
+	bool atEnd() { return this->pos >= this->s.size(); }
+	char peek() { return this->atEnd() ? '\0' : this->s[this->pos]; }
+	void skipWs() {
+		while(!this->atEnd()) {
+			char c=this->s[this->pos];
+			if(c == ' ' || c == '\t' || c == '\n' || c == '\r') this->pos++; else break;
 		}
 	}
+	void expect(char c) {
+		if(this->peek() != c || this->atEnd()) this->error(std::string("expected '") + c + "'");
+		this->pos++;
+	}
+
+	JsonValue parseValue(int depth) {
+		if(depth > MAX_DEPTH) this->error("nesting too deep");
+		if(this->atEnd()) this->error("unexpected end");
+		char c=this->s[this->pos];
+		JsonValue v;
+		if(c == '{') {
+			v.type=JsonValue::Object;
+			this->pos++;
+			this->skipWs();
+			if(this->peek() == '}') { this->pos++; return v; }
+			for(;;) {
+				this->skipWs();
+				if(this->peek() != '"') this->error("object key (string) expected");
+				std::string key=this->parseString();
+				for(size_t i=0; i < v.keys.size(); i++)
+					if(v.keys[i] == key) this->error("duplicate key \"" + key + "\"");
+				this->skipWs();
+				this->expect(':');
+				this->skipWs();
+				JsonValue item=this->parseValue(depth+1);
+				if(v.items.size() >= MAX_ITEMS) this->error("too many object members");
+				v.keys.push_back(key);
+				v.items.push_back(item);
+				this->skipWs();
+				if(this->peek() == ',') { this->pos++; continue; }
+				this->expect('}');
+				break;
+			}
+		} else if(c == '[') {
+			v.type=JsonValue::Array;
+			this->pos++;
+			this->skipWs();
+			if(this->peek() == ']') { this->pos++; return v; }
+			for(;;) {
+				this->skipWs();
+				JsonValue item=this->parseValue(depth+1);
+				if(v.items.size() >= MAX_ITEMS) this->error("too many array items");
+				v.items.push_back(item);
+				this->skipWs();
+				if(this->peek() == ',') { this->pos++; continue; }
+				this->expect(']');
+				break;
+			}
+		} else if(c == '"') {
+			v.type=JsonValue::String;
+			v.str=this->parseString();
+		} else if(c == '-' || (c >= '0' && c <= '9')) {
+			this->parseNumber(v);
+		} else if(this->s.compare(this->pos, 4, "true") == 0) {
+			v.type=JsonValue::Bool; this->pos+=4;
+		} else if(this->s.compare(this->pos, 5, "false") == 0) {
+			v.type=JsonValue::Bool; this->pos+=5;
+		} else if(this->s.compare(this->pos, 4, "null") == 0) {
+			v.type=JsonValue::Null; this->pos+=4;
+		} else {
+			this->error("unexpected character");
+		}
+		return v;
+	}
+
+	void parseNumber(JsonValue &v) {
+		v.type=JsonValue::Number;
+		size_t start=this->pos;
+		bool isInt=true;
+		if(this->peek() == '-') this->pos++;
+		if(this->peek() == '0') {
+			this->pos++;
+		} else if(this->peek() >= '1' && this->peek() <= '9') {
+			while(this->peek() >= '0' && this->peek() <= '9') this->pos++;
+		} else {
+			this->error("invalid number");
+		}
+		if(this->peek() == '.') {
+			isInt=false;
+			this->pos++;
+			if(!(this->peek() >= '0' && this->peek() <= '9')) this->error("invalid number");
+			while(this->peek() >= '0' && this->peek() <= '9') this->pos++;
+		}
+		if(this->peek() == 'e' || this->peek() == 'E') {
+			isInt=false;
+			this->pos++;
+			if(this->peek() == '+' || this->peek() == '-') this->pos++;
+			if(!(this->peek() >= '0' && this->peek() <= '9')) this->error("invalid number");
+			while(this->peek() >= '0' && this->peek() <= '9') this->pos++;
+		}
+		std::string tok=this->s.substr(start, this->pos - start);
+		if(isInt && tok.size() <= 15) {
+			v.isInt=true;
+			v.ival=strtoll(tok.c_str(), NULL, 10);
+		}
+	}
+
+	unsigned parseHex4() {
+		if(this->pos + 4 > this->s.size()) this->error("invalid \\u escape");
+		unsigned v=0;
+		for(int i=0; i < 4; i++) {
+			char c=this->s[this->pos++];
+			v<<=4;
+			if(c >= '0' && c <= '9') v|=c-'0';
+			else if(c >= 'a' && c <= 'f') v|=c-'a'+10;
+			else if(c >= 'A' && c <= 'F') v|=c-'A'+10;
+			else this->error("invalid \\u escape");
+		}
+		return v;
+	}
+
+	std::string parseString() {
+		this->expect('"');
+		std::string out;
+		for(;;) {
+			if(this->atEnd()) this->error("unterminated string");
+			unsigned char c=this->s[this->pos++];
+			if(c == '"') break;
+			if(c < 0x20) { this->pos--; this->error("control character in string"); }
+			if(c != '\\') { out+=(char) c; continue; }
+			if(this->atEnd()) this->error("unterminated string");
+			char e=this->s[this->pos++];
+			switch(e) {
+				case '"': out+='"'; break;
+				case '\\': out+='\\'; break;
+				case '/': out+='/'; break;
+				case 'b': out+='\b'; break;
+				case 'f': out+='\f'; break;
+				case 'n': out+='\n'; break;
+				case 'r': out+='\r'; break;
+				case 't': out+='\t'; break;
+				case 'u': {
+					uint32_t cp=this->parseHex4();
+					if(cp >= 0xD800 && cp <= 0xDBFF) { // high surrogate -> es muss ein low surrogate folgen
+						if(this->s.compare(this->pos, 2, "\\u") != 0) this->error("lone surrogate");
+						this->pos+=2;
+						uint32_t lo=this->parseHex4();
+						if(lo < 0xDC00 || lo > 0xDFFF) this->error("invalid surrogate pair");
+						cp=0x10000 + ((cp - 0xD800) << 10) + (lo - 0xDC00);
+					} else if(cp >= 0xDC00 && cp <= 0xDFFF) {
+						this->error("lone surrogate");
+					}
+					appendUtf8(out, cp);
+					break; }
+				default:
+					this->pos--;
+					this->error("invalid escape");
+			}
+		}
+		return out;
+	}
 };
+
 
 // ------------------------------------------------------------------------------------------------
 // FBTCtlMessage -> json
 // ------------------------------------------------------------------------------------------------
+// ------------------------------------------------------------------------------------------------
+// FBTCtlMessage -> json
+// ------------------------------------------------------------------------------------------------
+void appendQuoted(std::string &out, const std::string &s)
+{
+	static const char *hex="0123456789abcdef";
+	out+='"';
+	for(size_t i=0; i < s.size(); i++) {
+		unsigned char c=s[i];
+		switch(c) {
+			case '"': out+="\\\""; break;
+			case '\\': out+="\\\\"; break;
+			case '\n': out+="\\n"; break;
+			case '\r': out+="\\r"; break;
+			case '\t': out+="\\t"; break;
+			case '\b': out+="\\b"; break;
+			case '\f': out+="\\f"; break;
+			default:
+				if(c < 0x20) {
+					out+="\\u00";
+					out+=hex[c >> 4];
+					out+=hex[c & 15];
+				} else {
+					out+=(char) c;
+				}
+		}
+	}
+	out+='"';
+}
+
 /**
- * füllt obj mit den feldern von layout (message oder array-element), msg ist ein struct (message oder array element)
+ * schreibt die felder von layout (message oder array-element) als "name":wert,...
+ * msg ist ein struct (message oder array element)
  */
-void fillObject(boost::json::object &obj, FBTCtlMessage &msg, const std::vector<MessageLayout> &children,
-	const std::string &messageName, const std::string &path)
+void appendFields(std::string &out, FBTCtlMessage &msg, const std::vector<MessageLayout> &children,
+	const std::string &messageName, const std::string &path, bool &first)
 {
 	for(std::vector<MessageLayout>::const_iterator it=children.begin(); it != children.end(); ++it) {
 		FBTCtlMessage &value=msg[it->name];
@@ -153,37 +321,45 @@ void fillObject(boost::json::object &obj, FBTCtlMessage &msg, const std::vector<
 			// UNDEF = nie gesetzt
 			fail(path + "." + it->name + ": " + (value.getType() == MessageLayout::UNDEF ? "field not set" : "invalid type"));
 		}
+		if(!first) out+=',';
+		first=false;
+		appendQuoted(out, it->name);
+		out+=':';
 		switch(it->type) {
 			case MessageLayout::INT:
-				obj[it->name]=(int) value.getIntVal();
+				out+=std::to_string(value.getIntVal());
 				break;
 			case MessageLayout::STRING: {
 				std::string s=value.getStringVal();
 				if(s.size() > MAX_STRING_LEN) fail(path + "." + it->name + ": string too big");
 				if(isBinaryField(messageName, it->name)) {
-					obj[it->name]=base64Encode(s.data(), s.size());
+					out+='"';
+					out+=base64Encode(s.data(), s.size());
+					out+='"';
 				} else {
-					// boost::json::serialize prüft kein utf-8, der browser schließt aber bei ungültigem utf-8 still die verbindung
-					obj[it->name]=s;
+					appendQuoted(out, s);
 				}
 				break; }
 			case MessageLayout::ARRAY: {
 				int n=value.getArraySize();
 				if(n > MAX_ARRAY_ITEMS) fail(path + "." + it->name + ": array too big");
-				boost::json::array arr;
+				out+='[';
 				for(int i=0; i < n; i++) {
-					boost::json::object el;
-					fillObject(el, value[i], it->childLayouts, messageName,
-						path + "." + it->name + "[" + std::to_string(i) + "]");
-					arr.push_back(std::move(el));
+					if(i) out+=',';
+					out+='{';
+					bool firstEl=true;
+					appendFields(out, value[i], it->childLayouts, messageName,
+						path + "." + it->name + "[" + std::to_string(i) + "]", firstEl);
+					out+='}';
 				}
-				obj[it->name]=std::move(arr);
+				out+=']';
 				break; }
 			default:
 				fail(path + "." + it->name + ": unsupported layout type");
 		}
 	}
 }
+
 
 // ------------------------------------------------------------------------------------------------
 // json -> FBTCtlMessage
@@ -253,10 +429,12 @@ std::string toJson(const FBTCtlMessage &msg)
 	FBTCtlMessage m=msg; // die getter sind nicht const, kopie teilt sich die daten
 	std::string name;
 	const MessageLayout &layout=getMessageLayout(m.getType(), &name);
-	boost::json::object obj;
-	obj["type"]=name;
-	fillObject(obj, m, layout.childLayouts, name, name);
-	return boost::json::serialize(obj);
+	std::string out="{\"type\":";
+	appendQuoted(out, name);
+	bool first=false; // "type" steht schon drin
+	appendFields(out, m, layout.childLayouts, name, name, first);
+	out+='}';
+	return out;
 }
 
 FBTCtlMessage fromJson(const std::string &json)

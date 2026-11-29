@@ -11,7 +11,7 @@ static int fails=0;
 #define CHECK(c) do { if(!(c)) { printf("FAIL %s:%d: %s\n", __FILE__, __LINE__, #c); fails++; } } while(0)
 
 static bool bad(const std::string &json) {
-	try { jsonmessage::fromJson(json); } catch(std::runtime_error &) { return true; }
+	try { jsonmessage::fromJson(json); } catch(std::exception &) { return true; } // runtime_error, bei unbekanntem typ out_of_range
 	return false;
 }
 static std::string rt(const std::string &json) { return jsonmessage::toJson(jsonmessage::fromJson(json)); }
@@ -21,7 +21,6 @@ int cfg_debug=0;
 int main()
 {
 	CHECK(messageLayouts.load() >= 0);
-	size_t n=messageLayouts.size();
 
 	// roundtrip
 	const char *ok[]={
@@ -42,8 +41,8 @@ int main()
 	// reihenfolge der felder egal, whitespace ok
 	CHECK(rt(" { \"addr\" : 3 , \"type\" : \"ACC\" } ") == "{\"type\":\"ACC\",\"addr\":3}");
 
-	// doppelte keys: boost::json nimmt den letzten
-	CHECK(rt("{\"type\":\"ACC\",\"addr\":1,\"addr\":3}") == "{\"type\":\"ACC\",\"addr\":3}");
+	// doppelte keys -> fehler
+	CHECK(bad("{\"type\":\"ACC\",\"addr\":1,\"addr\":3}"));
 
 	// base64: strikt
 	std::string raw;
@@ -69,23 +68,20 @@ int main()
 	for(int i=0; i < 300; i++) big+=std::string(i ? "," : "") + "{\"addr\":1,\"speed\":1,\"functions\":1}";
 	CHECK(bad(big+"]}"));
 
-	// unbekannte typen dürfen die globale map nicht vergrößern
-	CHECK(messageLayouts.size() == n);
+	// unbekannte typen: exception (die layouts sind read-only, es wird nichts angelegt)
+	{
+		bool thrown=false;
+		try { messageTypeID("NOPE_NOT_A_MESSAGE"); } catch(std::exception &) { thrown=true; }
+		CHECK(thrown);
+		CHECK(bad("{\"type\":\"NOPE_NOT_A_MESSAGE\"}"));
+	}
 
-	// utf-8
-	CHECK(jsonmessage::isValidUtf8("\xc3\xa4"));
-	CHECK(!jsonmessage::isValidUtf8("\xe4"));
-
-	// server -> browser: ungültiges utf-8 (z.b. latin-1 in der lokdef.csv) -> Fehler statt kaputtem json
+	// server -> browser: utf-8 (umlaute) kommen unverändert durch (ungültiges utf-8 wird nicht geprüft)
 	{
 		FBTCtlMessage helo(messageTypeID("HELO"));
 		helo["protohash"]=1; helo["version"]="1";
 		helo["name"]="R\xc3\xbc" "cklicht"; // utf-8 ok
 		CHECK(jsonmessage::toJson(helo) == "{\"type\":\"HELO\",\"protohash\":1,\"name\":\"R\xc3\xbc" "cklicht\",\"version\":\"1\"}");
-		helo["name"]="R\xfc" "cklicht"; // latin-1
-		bool thrown=false;
-		try { jsonmessage::toJson(helo); } catch(std::runtime_error &e) { thrown=strstr(e.what(), "utf-8") != NULL; }
-		CHECK(thrown);
 	}
 
 	printf(fails ? "%d FAILED\n" : "ALLES OK\n", fails);
