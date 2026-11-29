@@ -26,6 +26,7 @@ const S = process.argv[2] || '.'; // Verzeichnis für die Screenshots
   assert.match(await page.textContent('#status'), /neuer Versuch/);
   assert.equal(await page.locator('#stop').isVisible(), false);
   assert.equal(await page.locator('#drive').isVisible(), false);
+  assert.equal(await page.locator('#headCard').isVisible(), true);
   assert.equal(await page.locator('#connect').count(), 0);   // kein connect button / url feld mehr
   await page.screenshot({ path: S + '/ui_0_start.png' });
 
@@ -33,6 +34,7 @@ const S = process.argv[2] || '.'; // Verzeichnis für die Screenshots
   await startProxy();
   await page.waitForSelector('#funcs button', { timeout: 8000 });   // retry nach <= 3 s
   assert.equal(await page.locator('#stop').isVisible(), true);   // notstop nur wenn verbunden
+  assert.equal(await page.locator('#headCard').isVisible(), false);   // header nur wenn nicht verbunden
   assert.equal(await page.evaluate(() => localStorage.getItem('btcontrol.loco')), '3');   // lok gemerkt
   console.log('status:', await page.textContent('#status'));
   console.log('loko  :', await page.textContent('#locoName'), '| bild sichtbar:', await page.locator('#locoImg').isVisible());
@@ -85,16 +87,75 @@ const S = process.argv[2] || '.'; // Verzeichnis für die Screenshots
   console.log('ping:', await page.textContent('#ping'));
   assert.match(await page.textContent('#ping'), /Ping \d+ ms/);
 
+  // kein "Richtung geht nur im Stillstand" Text mehr, kein Akku bei diesem Server (POM liefert -1)
+  assert.equal(await page.locator('#dirHint').count(), 0);
+  assert.equal(await page.textContent('#bat'), '');
+
+  // finger bewegen beim halten: command läuft weiter (pointer capture + touch-action none)
+  assert.equal(await page.$eval('#faster', (b) => getComputedStyle(b).touchAction), 'none');
+  const pctNow = async () => parseInt(await page.textContent('#speedVal'));
+  const p0 = await pctNow();
+  const fb = await page.locator('#faster').boundingBox();
+  await page.mouse.move(fb.x + fb.width / 2, fb.y + fb.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(fb.x + fb.width / 2 + 120, fb.y + fb.height / 2 + 160, { steps: 8 });   // weit weg vom button
+  await page.waitForTimeout(1000);
+  await page.mouse.up();
+  const p1 = await pctNow();
+  console.log('halten + finger bewegen:', p0, '% =>', p1, '%');
+  assert.ok(p1 - p0 >= 6, 'ACC wiederholt sich auch wenn der finger den button verlässt');
+  await page.waitForTimeout(500);
+  assert.equal(await pctNow(), p1, 'nach dem loslassen kein weiteres ACC');
+  await page.click('#stop');
+
+  // burger menü: info
+  await page.click('#menuBtn');
+  assert.equal(await page.locator('#menu').isVisible(), true);
+  assert.match(await page.textContent('#infoServer'), /my bt server/);
+  assert.match(await page.textContent('#infoUrl'), /^ws:\/\/127\.0\.0\.1:3041\/$/);
+  assert.equal(await page.textContent('#infoHost'), '127.0.0.1');
+  assert.equal(await page.locator('#locoSel').isVisible(), false);   // nur eine lok -> keine auswahl
+  await page.screenshot({ path: S + '/ui_4_menu.png' });
+  await page.click('#menuClose');
+  assert.equal(await page.locator('#menu').isVisible(), false);
+
   // 3. verbindung weg -> notstop weg, nach retry wieder verbunden (gleiche lok)
   dropAll();
   await page.waitForFunction(() => document.getElementById('status').textContent.includes('Verbindung getrennt'));
   console.log('getrennt:', await page.textContent('#status'));
   assert.equal(await page.locator('#stop').isVisible(), false);
   assert.equal(await page.locator('#drive').isVisible(), false);
+  assert.equal(await page.locator('#headCard').isVisible(), true);   // getrennt: header mit meldung wieder da
   await page.waitForSelector('#funcs button', { timeout: 8000 });
   assert.equal(await page.locator('#stop').isVisible(), true);
   assert.equal((await page.textContent('#locoName')).trim(), 'raspi-lok');
   console.log('reconnect ok, status:', await page.textContent('#status'));
+
+  // akku: POM(cv=-20) -> cv 500, POM(cv=500) -> 204 von 255 = 80 %. (der echte server kennt hier keinen akku -> antworten werden umgeschrieben)
+  const page2 = await browser.newPage({ viewport: { width: 390, height: 800 } });
+  await page2.routeWebSocket('ws://127.0.0.1:3041/', (ws) => {
+    const server = ws.connectToServer();
+    const pending = [];   // cv der POM requests - der server antwortet der reihe nach, wir tauschen nur den wert aus
+    ws.onMessage((m) => {
+      const j = JSON.parse(m);
+      if (j.type === 'POM') pending.push(j.cv);
+      server.send(m);
+    });
+    server.onMessage((m) => {
+      const j = JSON.parse(m);
+      if (j.type === 'POM_REPLY') {
+        const cv = pending.shift();
+        j.value = cv === -20 ? 500 : cv === 500 ? 204 : j.value;
+        m = JSON.stringify(j);
+      }
+      ws.send(m);
+    });
+  });
+  await page2.goto('http://127.0.0.1:8080/index.html?ws=ws://127.0.0.1:3041/');
+  await page2.waitForFunction(() => document.getElementById('bat').textContent === 'Akku 80 %', null, { timeout: 8000 });
+  console.log('akku:', await page2.textContent('#bat'));
+  await page2.screenshot({ path: S + '/ui_5_battery.png' });
+  await page2.close();
 
   console.log('JS-Fehler:', errors.length ? errors : 'keine');
   assert.equal(errors.filter((e) => !e.includes('ERR_CONNECTION_REFUSED') && !e.includes('WebSocket')).length, 0);

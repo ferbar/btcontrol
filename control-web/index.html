@@ -51,11 +51,28 @@
   #funcs button[aria-pressed=true] { background: var(--on); color: var(--on-text); border-color: transparent; }
   #funcs .ico { margin-right: 6px; }
   .hint { color: var(--muted); font-size: .85rem; margin: 6px 0 0; }
+  /* schneller/langsamer: touch-action none => der Browser startet beim Wischen kein Scrollen (pointercancel), man darf den Finger bewegen */
+  .pair button { touch-action: none; }
+  .topbar { display: flex; }
+  button.icon { font-size: 1.4rem; line-height: 1; padding: 8px 12px; }
+  dialog { padding: 0; width: min(420px, calc(100vw - 32px)); background: var(--card); color: var(--text);
+           border: 1px solid var(--line); border-radius: 12px; }
+  dialog::backdrop { background: rgba(0, 0, 0, .45); }
+  .dlg { padding: 14px; display: grid; gap: 12px; }
+  .dlg h2 { font-size: 1.1rem; margin: 0; flex: 1; }
+  .dlg label { display: grid; gap: 4px; }
+  .dlg label[hidden] { display: none; }
+  .dlg select { font: inherit; padding: 8px; background: var(--bg); color: var(--text); border: 1px solid var(--line); border-radius: 6px; }
+  dl { display: grid; grid-template-columns: auto 1fr; gap: 4px 12px; margin: 0; }
+  dt { color: var(--muted); }
+  dd { margin: 0; overflow-wrap: anywhere; }
 </style>
 </head>
 <body>
 <main>
-  <section class="card">
+  <header class="topbar"><button id="menuBtn" class="icon" aria-label="Menü" aria-haspopup="dialog">☰</button></header>
+
+  <section class="card" id="headCard">   <!-- nur wenn nicht verbunden (platz sparen), verbunden sieht man am Ping -->
     <h1>btcontrol</h1>
     <div id="status" role="status" aria-live="polite">nicht verbunden</div>
   </section>
@@ -65,8 +82,7 @@
       <img id="locoImg" alt="" hidden>
       <div>
         <div id="locoName"></div>
-        <select id="locoSel" aria-label="Lok" hidden></select>
-        <div class="hint" id="ping"></div>
+        <div class="hint"><span id="ping"></span> <span id="bat"></span></div>
       </div>
     </div>
   </section>
@@ -81,7 +97,6 @@
       <button id="faster" aria-label="Schneller" class="primary">schneller +</button>
     </div>
     <button id="dir" class="dir"></button>
-    <p class="hint" id="dirHint" hidden>Richtung wechseln geht nur im Stillstand.</p>
   </section>
 
   <section class="card" id="funcCard" hidden>
@@ -91,6 +106,20 @@
   <button id="stop" class="stop" hidden>NOTSTOP</button>
 </main>
 
+<dialog id="menu" aria-labelledby="menuTitle">
+  <div class="dlg">
+    <div class="row"><h2 id="menuTitle">Info</h2><button id="menuClose" class="icon" aria-label="Schließen">✕</button></div>
+    <label id="locoSelRow" hidden>Lok <select id="locoSel"></select></label>
+    <dl>
+      <dt>Hostname</dt><dd id="infoHost"></dd>
+      <dt>Adresse</dt><dd id="infoUrl"></dd>
+      <dt>Server</dt><dd id="infoServer">–</dd>
+      <dt>Status</dt><dd id="infoStatus"></dd>
+      <dt>Ping</dt><dd id="infoPing">–</dd>
+    </dl>
+  </div>
+</dialog>
+
 <script type="module">
 import { BtSocket } from './btsocket.js';
 
@@ -98,6 +127,8 @@ const $ = (id) => document.getElementById(id);
 const MAX_SPEED = 255;           // server: currspeed 0..255, Schritt 5
 const PING_MS = 1000;            // server hat 10s RX-Timeout -> 1s PING hält die Verbindung offen
 const RETRY_MS = 3000;           // Wartezeit bis zum nächsten Verbindungsversuch
+const BAT_MS = 10000;            // Akku-Abfrage (POM)
+const CV_CV_BAT = -20;           // POM mit cv=CV_CV_BAT liefert die CV-Nummer vom Akku-Wert (-1: keine Akku-Messung)
 const REPEAT_MS = 200;           // Wiederholrate beim Halten von schneller/langsamer
 
 // Funktionsnamen kommen als "<typ><name>": s=Sound l=Licht m=Motor p=Pantho (siehe conf/btserver.conf)
@@ -111,6 +142,7 @@ function splitFuncName(name) {
 
 let bt = null;
 let pingTimer = null;
+let batTimer = null;
 let loco = null;                 // {addr, name, imgname, ...}
 let state = { speed: 0, dir: 1, functions: 0 };
 
@@ -122,14 +154,27 @@ let retryTimer = null;
 function setStatus(text, isErr = false) {
   $('status').textContent = text;
   $('status').classList.toggle('err', isErr);
+  $('infoStatus').textContent = text;
 }
+
+// ---- Burger Menü (Info) ----
+$('infoHost').textContent = location.hostname || 'localhost';
+$('infoUrl').textContent = WS_URL;
+$('menuBtn').addEventListener('click', () => $('menu').showModal());
+$('menuClose').addEventListener('click', () => $('menu').close());
+$('menu').addEventListener('click', (e) => { if (e.target === $('menu')) $('menu').close(); });   // klick auf den Hintergrund
 
 function setConnectedUi(on) {
   for (const id of ['locoCard', 'drive', 'funcCard', 'stop']) $(id).hidden = !on;
+  $('headCard').hidden = on;
   if (!on) {
     $('funcs').replaceChildren();
     $('locoImg').hidden = true;
     $('ping').textContent = '';
+    $('bat').textContent = '';
+    $('infoPing').textContent = '–';
+    $('infoServer').textContent = '–';
+    $('locoSelRow').hidden = true;
   }
 }
 
@@ -152,7 +197,6 @@ function render() {
   $('dir').textContent = state.dir > 0 ? 'Richtung: vorwärts ▶  (wechseln)' : 'Richtung: ◀ rückwärts  (wechseln)';
   const moving = state.speed !== 0;
   $('dir').disabled = moving;          // server bricht die Verbindung ab wenn DIR bei speed != 0 kommt
-  $('dirHint').hidden = !moving;
   $('slower').disabled = !moving;
   $('faster').disabled = state.speed >= MAX_SPEED;
   for (const b of $('funcs').children) {
@@ -200,9 +244,27 @@ holdButton($('slower'), 'BREAK');
 $('dir').addEventListener('click', () => loco && cmd('DIR', { addr: loco.addr, dir: -state.dir }));
 $('stop').addEventListener('click', () => loco && cmd('STOP', { addr: loco.addr }));
 
+// ---- Akku: POM(cv=CV_CV_BAT) liefert die CV-Nummer, POM(cv=<die nummer>) dann den Wert 0-255 (-1: keine Messung) ----
+let batCv = null;                // null = noch nicht gefragt, -1 = keine Akku-Messung
+async function refreshBat() {
+  const l = loco;
+  if (!l) return;
+  if (batCv === null) {
+    const r = await cmd('POM', { addr: l.addr, cv: CV_CV_BAT, value: -1 });
+    if (loco !== l || !r || r.type !== 'POM_REPLY') return;
+    batCv = r.value > 0 ? r.value : -1;
+  }
+  if (batCv < 0) return;
+  const r = await cmd('POM', { addr: l.addr, cv: batCv, value: -1 });
+  if (loco !== l || !r || r.type !== 'POM_REPLY') return;
+  $('bat').textContent = r.value >= 0 ? `Akku ${Math.round(Math.min(r.value, 255) * 100 / 255)} %` : '';
+}
+
 // ---- Lok laden ----
 async function loadLoco(l) {
   loco = l;
+  batCv = null;
+  $('bat').textContent = '';
   $('locoName').textContent = l.name || ('Lok ' + l.addr);
   state = { speed: 0, dir: 1, functions: l.functions };
   applyStatus([l]);
@@ -223,6 +285,8 @@ async function loadLoco(l) {
     box.append(b);
   });
   render();
+
+  refreshBat();
 
   // Bild (kleines png) - Fehler sind egal, z.B. wenn die Datei am Server fehlt
   try { localStorage.setItem(STORE_KEY, String(l.addr)); } catch (_) {}
@@ -256,7 +320,8 @@ async function connect() {
       retryLater('Verbindung getrennt' + (e && e.reason ? ': ' + e.reason : ''));
     };
     const helo = await bt.connect();                       // wartet auf HELO vom Server
-    setStatus(`verbunden: ${helo.name} (v${helo.version})`);
+    setStatus('verbunden');
+    $('infoServer').textContent = `${helo.name} (v${helo.version})`;
     setConnectedUi(true);
 
     const locos = await bt.request('GETLOCOS');
@@ -267,15 +332,16 @@ async function connect() {
     const sel = $('locoSel');
     sel.replaceChildren(...locos.info.map((l, i) => new Option(`${l.name} (${l.addr})`, i)));
     sel.value = idx;
-    sel.hidden = locos.info.length < 2;
+    $('locoSelRow').hidden = locos.info.length < 2;
     sel.onchange = () => loadLoco(locos.info[sel.value]);
     await loadLoco(locos.info[idx]);
 
     pingTimer = setInterval(async () => {
       const t0 = performance.now();
       const r = await cmd('PING');
-      if (r) $('ping').textContent = `Ping ${Math.round(performance.now() - t0)} ms`;
+      if (r) $('ping').textContent = $('infoPing').textContent = `Ping ${Math.round(performance.now() - t0)} ms`;
     }, PING_MS);
+    batTimer = setInterval(refreshBat, BAT_MS);
   } catch (e) {
     console.error(e);
     const was = bt;
@@ -287,6 +353,7 @@ async function connect() {
 
 function cleanup() {
   clearInterval(pingTimer); pingTimer = null;
+  clearInterval(batTimer); batTimer = null;
   bt = null; loco = null;
   setConnectedUi(false);
 }
