@@ -63,7 +63,7 @@ struct JsonValue {
 	enum Type { Null, Bool, Number, String, Array, Object };
 	Type type;
 	bool isInt;        // Number: ganzzahl (max 15 zeichen)
-	long long ival;    // Number
+	long ival;    // Number
 	std::string str;   // String
 	std::vector<JsonValue> items; // Array + Object (die werte)
 	std::vector<std::string> keys; // Object: keys[i] gehört zu items[i]
