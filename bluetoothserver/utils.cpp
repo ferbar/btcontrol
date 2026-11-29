@@ -390,6 +390,12 @@ std::string utils::trim(const std::string &s)
 #endif
 }
 
+std::string utils::lower(std::string s) {
+    for(size_t i=0; i < s.size(); i++) s[i]=tolower((unsigned char) s[i]);
+    return s;
+}
+
+
 void utils::Log::init(bool softAP) {
 	setlinebuf(stdout);
 	setlinebuf(stderr);

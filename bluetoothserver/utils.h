@@ -113,6 +113,8 @@ namespace utils
 	int getThreadMessageID();
 	// &s wird nicht verändert !!
 	std::string trim(const std::string &s)  __attribute__ ((warn_unused_result));
+	// ändert s nicht, name=utils::lower(irgendeinefunc()) -> compiler nimmt tmp objekt von irgendeinefunc gleich als parameter
+	std::string lower(std::string s);
 
 	class Log {
 	public:
