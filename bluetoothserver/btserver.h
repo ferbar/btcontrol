@@ -10,7 +10,7 @@ class BTServer {
 public:
 	BTServer(int channel = 30);
 	virtual ~BTServer();
-	virtual int accept();
+	virtual int accept(bool &useWSProtocol);
 protected:
 	int bt_so;
 };
