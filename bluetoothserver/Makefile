@@ -146,6 +146,16 @@ Makefile.config:
 		fi
 	@echo .
 
+	@echo -e "checking boost >= 1.75 (boost::json) for the browser client (websocket + json, port 3031):"
+	@if printf '#include <boost/version.hpp>\n#include <boost/json.hpp>\n#include <boost/beast/core/detail/base64.hpp>\n#include <boost/beast/core/detail/sha1.hpp>\n#if BOOST_VERSION < 107500\n#error boost too old\n#endif\n' | ${CPP} -x c++ -fsyntax-only - 2>/dev/null ; then \
+		echo "found" ;\
+		echo "CFLAGS+=-DHAVE_WEBSOCKET" >> Makefile.config ;\
+		echo "btserver: WScommClient.o websocketclient.o jsonmessage.o" >> Makefile.config ;\
+	else \
+		echo "not found - browser client (websocket) disabled" ;\
+	fi
+	@echo .
+
 	@# gibts unter linux immer (am esp32 nicht)
 	@echo "CFLAGS+=-DHAVE_EXECINFO" >> Makefile.config
 
