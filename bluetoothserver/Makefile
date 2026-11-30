@@ -271,8 +271,8 @@ install:
 		if [ -d /etc/lighttpd/ ] ; then \
 			cp etc/lighttpd/capture-portal.conf /etc/lighttpd/conf-enabled/ ; \
 			if [ ! -f /var/www/html/index.html ] ; then \
-				INDEX_HTML="$$(cat etc/lighttpd/index.html)" ; \
-				eval "echo \"$$INDEX_HTML\"" > /var/www/html/index.html ; \
+				cp ../client-web/index.html /var/www/html/ ; \
+				cp ../control-web/btsocket.js /var/www/html/ ; \
 			else \
 				echo "/var/www/html/index.html already created, delete to recreate" ; \
 			fi ; \
