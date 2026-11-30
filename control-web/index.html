@@ -8,7 +8,7 @@
   :root {
     --bg: #f3f4f6; --card: #fff; --text: #111827; --muted: #6b7280; --line: #d1d5db;
     --accent: #2563eb; --accent-text: #fff; --on: #16a34a; --on-text: #fff;
-    --stop: #dc2626; --stop-text: #fff; --disabled: .4;
+    --stop: #dc2626; --warn: #f59e0b; --stop-text: #fff; --disabled: .4;
   }
   @media (prefers-color-scheme: dark) {
     :root { --bg: #0f172a; --card: #1e293b; --text: #f1f5f9; --muted: #94a3b8; --line: #334155;
@@ -55,7 +55,20 @@
   .pair button { touch-action: none; }
   .topbar { position: fixed; top: 8px; right: 8px; z-index: 10; }   /* immer rechts oben, liegt über der Lok-Karte */
   .topbar button { box-shadow: 0 1px 4px rgba(0, 0, 0, .2); }
-  .loco { padding-right: 48px; }                                     /* Platz für den Menü-Button */
+  .loco { padding-right: 48px; }
+  .loco .status { margin-left: auto; display: flex; gap: 12px; align-items: center; color: var(--muted); }
+  .status svg[hidden] { display: none; }
+  /* Signal (Ping): 4 Balken, Farbe nach Qualität */
+  .sig rect { fill: var(--line); }
+  .sig rect.on { fill: var(--on); }
+  .sig[data-q=warn] rect.on { fill: var(--warn); }
+  .sig[data-q=bad] rect.on { fill: var(--stop); }
+  /* Akku: stehende Batterie, Rahmen in Textfarbe, Füllung von unten */
+  .bat .frame { fill: none; stroke: currentColor; stroke-width: 2; }
+  .bat .pole { fill: currentColor; }
+  .bat .level { fill: var(--on); }
+  .bat[data-q=warn] .level { fill: var(--warn); }
+  .bat[data-q=bad] .level { fill: var(--stop); }                                     /* Platz für den Menü-Button */
   button.icon { font-size: 1.4rem; line-height: 1; padding: 8px 12px; }
   dialog { padding: 0; width: min(420px, calc(100vw - 32px)); background: var(--card); color: var(--text);
            border: 1px solid var(--line); border-radius: 12px; }
@@ -83,9 +96,19 @@
   <section class="card" id="locoCard" hidden>
     <div class="loco">
       <img id="locoImg" alt="" hidden>
-      <div>
-        <div id="locoName"></div>
-        <div class="hint"><span id="ping"></span> <span id="bat"></span></div>
+      <div id="locoName"></div>
+      <div class="status">
+        <svg id="signal" class="sig" width="26" height="20" viewBox="0 0 26 20" role="img" aria-label="Verbindung">
+          <title>Verbindung</title>
+          <rect x="1" y="14" width="4" height="5" rx="1"/><rect x="7" y="10" width="4" height="9" rx="1"/>
+          <rect x="13" y="6" width="4" height="13" rx="1"/><rect x="19" y="2" width="4" height="17" rx="1"/>
+        </svg>
+        <svg id="batIcon" class="bat" width="18" height="34" viewBox="0 0 18 34" role="img" aria-label="Akku" hidden>
+          <title>Akku</title>
+          <rect class="pole" x="6" y="1" width="6" height="3" rx="1"/>
+          <rect class="frame" x="1" y="5" width="16" height="28" rx="3"/>
+          <rect id="batLevel" class="level" x="3" y="7" width="12" height="24" rx="1.5"/>
+        </svg>
       </div>
     </div>
   </section>
@@ -122,6 +145,9 @@
       <dt>Server</dt><dd id="infoServer">–</dd>
       <dt>Status</dt><dd id="infoStatus"></dd>
       <dt>Ping</dt><dd id="infoPing">–</dd>
+      <dt id="infoBatLabel" hidden>Akku</dt><dd id="infoBat" hidden></dd>
+      <dt>Reconnects</dt><dd id="infoReconnects">0</dd>
+      <dt>Letzter Abbruch</dt><dd id="infoLastClose">–</dd>
     </dl>
   </div>
 </dialog>
@@ -189,8 +215,8 @@ function setConnectedUi(on) {
   if (!on) {
     $('funcs').replaceChildren();
     $('locoImg').hidden = true;
-    $('ping').textContent = '';
-    $('bat').textContent = '';
+    resetPing();
+    setBattery(-1);
     $('infoPing').textContent = '–';
     $('infoServer').textContent = '–';
     $('locoSelRow').hidden = true;
@@ -277,7 +303,54 @@ async function refreshBat() {
   if (batCv < 0) return;
   const r = await cmd('POM', { addr: l.addr, cv: batCv, value: -1 });
   if (loco !== l || !r || r.type !== 'POM_REPLY') return;
-  $('bat').textContent = r.value >= 0 ? `Akku ${Math.round(Math.min(r.value, 255) * 100 / 255)} %` : '';
+  setBattery(r.value);
+}
+
+// Akku-Icon + Info-Zeile. value: 0..255, <0 = unbekannt (alles ausblenden)
+function setBattery(value) {
+  const known = value >= 0;
+  const pct = known ? Math.round(Math.min(value, 255) * 100 / 255) : 0;
+  $('batIcon').toggleAttribute('hidden', !known);          // SVG hat kein .hidden
+  $('infoBat').hidden = $('infoBatLabel').hidden = !known;
+  if (!known) return;
+  const h = 24 * pct / 100;                                // 24 = Füllhöhe bei 100 %
+  $('batLevel').setAttribute('height', h);
+  $('batLevel').setAttribute('y', 7 + 24 - h);
+  $('batIcon').dataset.q = pct <= 20 ? 'bad' : pct <= 50 ? 'warn' : 'good';
+  $('batIcon').setAttribute('aria-label', `Akku ${pct} %`);
+  $('batIcon').querySelector('title').textContent = `Akku ${pct} %`;
+  $('infoBat').textContent = `${pct} %`;
+}
+
+// ---- Ping: letzte PING_WINDOW Messungen (ms, null = verloren) -> Signal-Icon + min/avg/max in der Info ----
+const PING_WINDOW = 10;
+const PING_LOST_MS = 3000;       // so lange ohne Antwort = verloren (der Server trennt nach 10 s ohne Nachricht)
+let pings = [];
+function resetPing() {
+  pings = [];
+  renderPing();
+}
+function addPing(ms) {
+  pings.push(ms);
+  if (pings.length > PING_WINDOW) pings.shift();
+  renderPing();
+}
+function renderPing() {
+  const ok = pings.filter((p) => p !== null);
+  const lost = pings.length - ok.length;
+  const avg = ok.length ? ok.reduce((a, b) => a + b, 0) / ok.length : 0;
+  // 4 Balken: <20 ms, <50, <120, sonst 1. Letzte Messung verloren (oder noch keine) = 0 Balken
+  const stalled = pings.length > 0 && pings[pings.length - 1] === null;
+  const bars = !ok.length || stalled ? 0 : avg < 20 ? 4 : avg < 50 ? 3 : avg < 120 ? 2 : 1;
+  const sig = $('signal');
+  sig.dataset.q = bars >= 3 ? 'good' : bars === 2 ? 'warn' : 'bad';
+  sig.querySelectorAll('rect').forEach((r, i) => r.classList.toggle('on', i < bars));
+  const text = ok.length
+    ? `${Math.round(Math.min(...ok))} / ${Math.round(avg)} / ${Math.round(Math.max(...ok))} ms (min / Ø / max)` + (lost ? ` – ${lost} von ${pings.length} verloren` : '')
+    : (pings.length ? `keine Antwort (${lost} von ${pings.length} verloren)` : '–');
+  $('infoPing').textContent = text;
+  sig.setAttribute('aria-label', ok.length ? `Ping Ø ${Math.round(avg)} ms` : 'keine Verbindung');
+  sig.querySelector('title').textContent = ok.length ? `Ping Ø ${Math.round(avg)} ms` : 'keine Antwort';
 }
 
 // ---- Lautstärke: wie beim Akku, POM(cv=CV_CV_SOUND_VOL) -> CV-Nummer, POM(cv, -1) liest, POM(cv, 0..255) setzt ----
@@ -319,7 +392,7 @@ async function loadLoco(l) {
   batCv = null;
   volCv = -1;
   $('volRow').hidden = true;
-  $('bat').textContent = '';
+  setBattery(-1);
   $('locoName').textContent = l.name || ('Lok ' + l.addr);
   state = { speed: 0, dir: 1, functions: l.functions };
   applyStatus([l]);
@@ -359,6 +432,24 @@ async function loadLoco(l) {
 }
 
 // ---- Verbinden: automatisch beim Laden, bei Verbindungsverlust nach RETRY_MS neu ----
+// ---- Reconnects + Grund vom letzten Abbruch (Info-Box) ----
+// Der Browser sagt uns beim Schließen nur: code, reason (nur wenn der Server einen Close-Frame mit Begründung schickt)
+// und wasClean. Bei einem Verbindungsabbruch ohne Close-Frame (Kabel/WLAN weg, Server tot) ist es immer 1006 ohne Text.
+// Warum ein Verbindungsversuch scheitert verrät der Browser aus Sicherheitsgründen nie (nur 1006).
+const CLOSE_CODES = {
+  1000: 'normal beendet', 1001: 'Server geht offline', 1002: 'Protokollfehler', 1003: 'Daten nicht akzeptiert',
+  1006: 'abgebrochen ohne Close-Frame, Netzwerk weg oder Server nicht erreichbar', 1007: 'ungültige Nachricht',
+  1008: 'Richtlinie verletzt', 1009: 'Nachricht zu groß', 1011: 'Serverfehler',
+};
+let reconnects = 0, connectedBefore = false;
+function recordAbort(text) {
+  $('infoLastClose').textContent = `${new Date().toLocaleTimeString()} – ${text}`;
+}
+function recordClose(e) {
+  const code = e && e.code;
+  recordAbort(`Code ${code}` + (CLOSE_CODES[code] ? ` (${CLOSE_CODES[code]})` : '') + (e.reason ? `: ${e.reason}` : ''));
+}
+
 function retryLater(msg) {
   setStatus(`${msg} – neuer Versuch in ${RETRY_MS / 1000} s`, true);
   clearTimeout(retryTimer);
@@ -367,16 +458,22 @@ function retryLater(msg) {
 
 async function connect() {
   setStatus('verbinde …');
+  let closed = false;                                      // true: onclose hat den Grund schon eingetragen
   try {
     bt = new BtSocket(WS_URL);
     const mine = bt;
     bt.onclose = (e) => {
+      closed = true;
       if (bt !== mine) return;
+      recordClose(e);
       cleanup();
       retryLater('Verbindung getrennt' + (e && e.reason ? ': ' + e.reason : ''));
     };
     const helo = await bt.connect();                       // wartet auf HELO vom Server
     setStatus('verbunden');
+    if (connectedBefore) reconnects++;                     // erfolgreiche Wiederverbindungen seit dem Laden der Seite
+    connectedBefore = true;
+    $('infoReconnects').textContent = reconnects;
     $('infoServer').textContent = `${helo.name} (v${helo.version})`;
     setConnectedUi(true);
 
@@ -392,14 +489,22 @@ async function connect() {
     sel.onchange = () => loadLoco(locos.info[sel.value]);
     await loadLoco(locos.info[idx]);
 
+    let pingSent = 0, pingBusy = false;       // immer nur 1 PING offen
     pingTimer = setInterval(async () => {
-      const t0 = performance.now();
+      if (pingBusy) {                          // letzter PING noch ohne Antwort
+        if (performance.now() - pingSent > PING_LOST_MS) addPing(null);
+        return;
+      }
+      pingBusy = true;
+      pingSent = performance.now();
       const r = await cmd('PING');
-      if (r) $('ping').textContent = $('infoPing').textContent = `Ping ${Math.round(performance.now() - t0)} ms`;
+      pingBusy = false;
+      if (r) addPing(performance.now() - pingSent);
     }, PING_MS);
     batTimer = setInterval(refreshBat, BAT_MS);
   } catch (e) {
     console.error(e);
+    if (!closed) recordAbort(String(e.message || e));      // Fehler der nicht vom Schließen kam (z.B. keine Lok definiert)
     const was = bt;
     cleanup();
     if (was) try { was.close(); } catch (_) {}

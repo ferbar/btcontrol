@@ -84,12 +84,15 @@ const S = process.argv[2] || '.'; // Verzeichnis für die Screenshots
 
   // ping läuft + verbindung hält länger als 1 ping
   await page.waitForTimeout(2500);
-  console.log('ping:', await page.textContent('#ping'));
-  assert.match(await page.textContent('#ping'), /Ping \d+ ms/);
+  await page.waitForFunction(() => /\d+ \/ \d+ \/ \d+ ms/.test(document.getElementById('infoPing').textContent), null, { timeout: 5000 });
+  console.log('ping:', await page.textContent('#infoPing'), '| balken:', await page.locator('#signal rect.on').count());
+  assert.match(await page.getAttribute('#signal', 'aria-label'), /Ping Ø \d+ ms/);
+  assert.equal(await page.locator('#signal rect.on').count(), 4);   // lokal ~1 ms = volle balken
 
   // kein "Richtung geht nur im Stillstand" Text mehr, kein Akku bei diesem Server (POM liefert -1)
   assert.equal(await page.locator('#dirHint').count(), 0);
-  assert.equal(await page.textContent('#bat'), '');
+  assert.equal(await page.locator('#batIcon').isVisible(), false);   // kein akku -> kein icon
+  assert.equal(await page.locator('#infoBat').isVisible(), false);
 
   // finger bewegen beim halten: command läuft weiter (pointer capture + touch-action none)
   assert.equal(await page.$eval('#faster', (b) => getComputedStyle(b).touchAction), 'none');
@@ -130,12 +133,18 @@ const S = process.argv[2] || '.'; // Verzeichnis für die Screenshots
   await page.waitForSelector('#funcs button', { timeout: 8000 });
   assert.equal(await page.locator('#stop').isVisible(), true);
   assert.equal((await page.textContent('#locoName')).trim(), 'raspi-lok');
+  assert.equal(await page.textContent('#infoReconnects'), '1');   // 1 erfolgreicher reconnect
+  assert.match(await page.textContent('#infoLastClose'), /Code 1006 \(abgebrochen/);
+  console.log('reconnects:', await page.textContent('#infoReconnects'), '| letzter abbruch:', await page.textContent('#infoLastClose'));
   console.log('reconnect ok, status:', await page.textContent('#status'));
 
   // akku: POM(cv=-20) -> cv 500, POM(cv=500) -> 204 von 255 = 80 %. (der echte server kennt hier keinen akku -> antworten werden umgeschrieben)
   const page2 = await browser.newPage({ viewport: { width: 390, height: 800 } });
+  let stall = false;     // true: antworten vom server werden verschluckt
   const volSets = [];   // werte die der regler per POM setzt
+  let mockWs = null;
   await page2.routeWebSocket('ws://127.0.0.1:3041/', (ws) => {
+    mockWs = ws;
     const server = ws.connectToServer();
     const pending = [];   // POM requests - der server antwortet der reihe nach, wir tauschen nur den wert der antwort aus
     ws.onMessage((m) => {
@@ -144,6 +153,7 @@ const S = process.argv[2] || '.'; // Verzeichnis für die Screenshots
       server.send(m);
     });
     server.onMessage((m) => {
+      if (stall) return;
       const j = JSON.parse(m);
       if (j.type === 'POM_REPLY') {
         const q = pending.shift();
@@ -157,8 +167,11 @@ const S = process.argv[2] || '.'; // Verzeichnis für die Screenshots
     });
   });
   await page2.goto('http://127.0.0.1:8080/index.html?ws=ws://127.0.0.1:3041/');
-  await page2.waitForFunction(() => document.getElementById('bat').textContent === 'Akku 80 %', null, { timeout: 8000 });
-  console.log('akku:', await page2.textContent('#bat'));
+  await page2.waitForFunction(() => document.getElementById('batIcon').getAttribute('aria-label') === 'Akku 80 %', null, { timeout: 8000 });
+  assert.equal(await page2.locator('#batIcon').isVisible(), true);
+  assert.equal(await page2.$eval('#batIcon', (e) => e.dataset.q), 'good');
+  assert.equal(await page2.getAttribute('#batLevel', 'height'), '19.2');   // 24 * 80 %
+  console.log('akku-icon: Akku 80 %, füllhöhe', await page2.getAttribute('#batLevel', 'height'));
   await page2.screenshot({ path: S + '/ui_5_battery.png' });
 
   // menü button: fix rechts oben
@@ -186,6 +199,24 @@ const S = process.argv[2] || '.'; // Verzeichnis für die Screenshots
   await page2.waitForFunction(() => document.fullscreenElement !== null, null, { timeout: 3000 });
   console.log('vollbild: an');
   await page2.evaluate(() => document.exitFullscreen());
+  await page2.click('#menuBtn');
+  assert.equal(await page2.textContent('#infoBat'), '80 %');
+  await page2.click('#menuClose');
+
+  // server antwortet nicht mehr -> nach 3 s: 0 balken, rot, "verloren"
+  stall = true;
+  await page2.waitForFunction(() => document.getElementById('signal').dataset.q === 'bad' && document.querySelectorAll('#signal rect.on').length === 0, null, { timeout: 9000 });
+  console.log('ping ausgefallen:', await page2.textContent('#infoPing'));
+  assert.match(await page2.textContent('#infoPing'), /verloren/);
+
+  // server schließt mit code + begründung -> steht im info, danach reconnect (zählt 1)
+  stall = false;
+  mockWs.close({ code: 1011, reason: 'serverfehler im test' });
+  await page2.waitForFunction(() => document.getElementById('infoLastClose').textContent.includes('1011'));
+  console.log('abbruch mit grund:', await page2.textContent('#infoLastClose'));
+  assert.match(await page2.textContent('#infoLastClose'), /Code 1011 \(Serverfehler\): serverfehler im test/);
+  await page2.waitForFunction(() => document.getElementById('infoReconnects').textContent === '1', null, { timeout: 9000 });
+  console.log('reconnects (page2):', await page2.textContent('#infoReconnects'));
   await page2.close();
 
   console.log('JS-Fehler:', errors.length ? errors : 'keine');
