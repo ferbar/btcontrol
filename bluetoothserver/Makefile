@@ -196,7 +196,28 @@ loop:
 		if [ $${PIPESTATUS[0]} != 0 ] ; then echo -e "\b" ; fi; \
 	done ;
 
-install:
+install_lighttpd:
+	echo "########### setting lighttpd config ###########" ; \
+	{ [[ -d /etc/lighttpd/conf-enabled/ ]] && LIGHTTPD_CONF="/etc/lighttpd/conf-enabled/"; } || { [[ -d /etc/lighttpd/vhosts.d ]] && LIGHTTPD_CONF="/etc/lighttpd/vhosts.d"; } || LIGHTTPD_CONF="" ; \
+	if [ "$$LIGHTTPD_CONF" ] ; then \
+			cp etc/lighttpd/capture-portal.conf $$LIGHTTPD_CONF ; \
+			{ [[ -d /srv/www/htdocs ]] && HTTP_ROOT="/srv/www/htdocs/"; } || { [[ -d /var/www/html ]] && HTTP_ROOT="/var/www/html/"; } || { echo "http root not found!" >&2; exit 1 ; } ; \
+			if [ ! -f $$HTTP_ROOT/index.html ] ; then \
+				cp ../control-web/index.html $$HTTP_ROOT/ ; \
+				cp ../control-web/btsocket.js $$HTTP_ROOT/ ; \
+			else \
+				echo "$$HTTP_ROOT/index.html already created, delete to recreate" ; \
+			fi ; \
+			mkdir -p $$HTTP_ROOT/xml/decoders/ ; \
+			cp -r etc/lighttpd/www/ $$HTTP_ROOT/xml/decoders/ ; \
+			cp ../control-android/app/build/intermediates/apk/debug/app-debug.apk $$HTTP_ROOT/btcontrol.apk ; \
+			echo "setup done" ; \
+	else \
+		echo "not installed / permission denied, skipped" ; \
+	fi ;
+
+
+install: install_lighttpd
 	# raspi setup or srcpd setup?
 	@if grep -q ID=raspbian /etc/os-release ; then \
 		echo "Raspi install" ; \
@@ -266,21 +287,6 @@ install:
 			echo "hostap config: ssid: $${HOSTNAME} $$(grep wpa_passphrase /etc/hostapd/hostapd.conf)" ; \
 		else \
 			echo "Error: nor installed, skipped" ; \
-		fi ; \
-		echo "########### setting lighttpd config ###########" ; \
-		if [ -d /etc/lighttpd/ ] ; then \
-			cp etc/lighttpd/capture-portal.conf /etc/lighttpd/conf-enabled/ ; \
-			if [ ! -f /var/www/html/index.html ] ; then \
-				cp ../client-web/index.html /var/www/html/ ; \
-				cp ../control-web/btsocket.js /var/www/html/ ; \
-			else \
-				echo "/var/www/html/index.html already created, delete to recreate" ; \
-			fi ; \
-			mkdir -p /var/www/html/xml/decoders/ ; \
-			cp etcd/lighttpd/www/ /var/www/html/xml/decoders/ ; \
-			cp ../control-android/bin/btcontrol.apk /var/www/html/ ; \
-		else \
-			echo "not installed, skipped" ; \
 		fi ; \
 	else \
 		cp ../ussp-push-0.11/src/ussp-push \
