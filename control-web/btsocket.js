@@ -51,5 +51,5 @@ export class BtSocket {
     });
   }
 
-  close() { this.ws.close(); }
+  close(code, reason) { this.ws.close(code, reason); }
 }

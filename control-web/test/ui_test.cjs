@@ -111,17 +111,29 @@ const S = process.argv[2] || '.'; // Verzeichnis für die Screenshots
   assert.equal(await pctNow(), p1, 'nach dem loslassen kein weiteres ACC');
   await page.click('#stop');
 
-  // burger menü: info
+  // menü: lokauswahl/einstellungen/about
   await page.click('#menuBtn');
   assert.equal(await page.locator('#menu').isVisible(), true);
+  assert.equal(await page.locator('#miLoco').isDisabled(), true);       // nur eine lok -> nichts auszuwählen
+  assert.equal(await page.locator('#miSettings').isDisabled(), false);
+  await page.screenshot({ path: S + '/ui_4_menu.png' });
+  await page.click('#miSettings');
+  assert.equal(await page.locator('#settingsDlg').isVisible(), true);
+  assert.equal(await page.locator('#menu').isVisible(), false);
+  assert.equal(await page.locator('#volRow').isVisible(), false);      // dieser server kennt keinen sound-CV
+  assert.equal(await page.locator('#setNone').isVisible(), true);      // -> keine einstellungen
+  await page.click('#settingsDlg [data-back]');
+  assert.equal(await page.locator('#menu').isVisible(), true);
+  await page.click('text=About');
+  assert.equal(await page.locator('#aboutDlg').isVisible(), true);
   assert.match(await page.textContent('#infoServer'), /my bt server/);
   assert.match(await page.textContent('#infoUrl'), /^ws:\/\/127\.0\.0\.1:3041\/$/);
   assert.equal(await page.textContent('#infoHost'), '127.0.0.1');
-  assert.equal(await page.locator('#locoSel').isVisible(), false);   // nur eine lok -> keine auswahl
-  await page.screenshot({ path: S + '/ui_4_menu.png' });
-  assert.equal(await page.locator('#volRow').isVisible(), false);   // dieser server kennt keinen sound-CV
-  await page.click('#menuClose');
-  assert.equal(await page.locator('#menu').isVisible(), false);
+  assert.equal(await page.getAttribute('#aboutDlg a[download]', 'href'), '/btcontrol.apk');
+  assert.match(await page.getAttribute('#aboutDlg a[target]', 'href'), /github\.com\/ferbar\/btcontrol/);
+  await page.screenshot({ path: S + '/ui_4b_about.png' });
+  await page.click('#aboutDlg [data-close]');
+  assert.equal(await page.locator('#aboutDlg').isVisible(), false);
 
   // 3. verbindung weg -> notstop weg, nach retry wieder verbunden (gleiche lok)
   dropAll();
@@ -137,6 +149,41 @@ const S = process.argv[2] || '.'; // Verzeichnis für die Screenshots
   assert.match(await page.textContent('#infoLastClose'), /Code 1006 \(abgebrochen/);
   console.log('reconnects:', await page.textContent('#infoReconnects'), '| letzter abbruch:', await page.textContent('#infoLastClose'));
   console.log('reconnect ok, status:', await page.textContent('#status'));
+
+  // tab im hintergrund: verbindung kappen (server macht notstop), kein retry; sichtbar -> neu verbinden (zählt nicht als reconnect)
+  for (let i = 0; i < 4; i++) await page.click('#faster');
+  const spd = await page.evaluate(() => parseInt(document.getElementById('speedVal').textContent));
+  assert.ok(spd > 0, 'lok fährt');
+  const setHidden = (h) => page.evaluate((hidden) => {
+    Object.defineProperty(document, 'hidden', { configurable: true, get: () => hidden });
+    Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => (hidden ? 'hidden' : 'visible') });
+    document.dispatchEvent(new Event('visibilitychange'));
+  }, h);
+  await setHidden(true);
+  await page.waitForFunction(() => document.getElementById('status').textContent.includes('pausiert'));
+  assert.equal(await page.locator('#stop').isVisible(), false);
+  assert.match(await page.textContent('#infoLastClose'), /Tab im Hintergrund/);
+  // der server hat die lok gestoppt (speed +-1 = steht)
+  const queryServerSpeed = () => new Promise((resolve, reject) => {
+    const w = new WebSocket('ws://127.0.0.1:3031/');
+    let n = 0;
+    w.onmessage = (e) => { if (n++ === 0) w.send('{"type":"GETLOCOS"}'); else { w.close(); resolve(JSON.parse(e.data).info[0].speed); } };
+    w.onerror = reject;
+  });
+  let serverSpeed = 99;
+  for (let i = 0; i < 15 && Math.abs(serverSpeed) > 1; i++) {   // thread-ende + notstop laufen asynchron im server
+    await page.waitForTimeout(200);
+    serverSpeed = await queryServerSpeed();
+  }
+  console.log('server speed nach tab-hintergrund:', serverSpeed);
+  assert.ok(Math.abs(serverSpeed) <= 1, 'server hat notgestoppt');
+  await page.waitForTimeout(4500);   // > RETRY_MS: es darf nicht neu verbunden werden
+  assert.equal(conns.size, 0, 'kein reconnect im hintergrund');
+  assert.ok((await page.textContent('#status')).includes('pausiert'));
+  await setHidden(false);
+  await page.waitForSelector('#funcs button', { timeout: 8000 });
+  assert.equal(await page.textContent('#infoReconnects'), '1');   // unverändert
+  console.log('tab wieder sichtbar: verbunden, reconnects', await page.textContent('#infoReconnects'));
 
   // akku: POM(cv=-20) -> cv 500, POM(cv=500) -> 204 von 255 = 80 %. (der echte server kennt hier keinen akku -> antworten werden umgeschrieben)
   const page2 = await browser.newPage({ viewport: { width: 390, height: 800 } });
@@ -155,6 +202,10 @@ const S = process.argv[2] || '.'; // Verzeichnis für die Screenshots
     server.onMessage((m) => {
       if (stall) return;
       const j = JSON.parse(m);
+      if (j.type === 'GETLOCOS_REPLY' && j.info.length === 1) {              // zweite lok vortäuschen (gleiche adresse, anderer name)
+        j.info.push({ ...j.info[0], name: 'zweite Lok' });
+        m = JSON.stringify(j);
+      }
       if (j.type === 'POM_REPLY') {
         const q = pending.shift();
         if (q.cv === -20) j.value = 500;                                      // CV_CV_BAT -> cv 500
@@ -181,8 +232,20 @@ const S = process.argv[2] || '.'; // Verzeichnis für die Screenshots
   await page2.evaluate(() => window.scrollTo(0, 1000));
   assert.ok(Math.abs((await page2.locator('#menuBtn').boundingBox()).y - mb.y) < 1);   // bleibt beim scrollen
 
-  // lautstärke-regler im menü: 128/255 = 50 %, ziehen setzt per POM(cv=266)
+  // lokauswahl-dialog: 2 loks, erste ausgewählt, auswahl der zweiten lädt sie und schließt den dialog
   await page2.click('#menuBtn');
+  assert.equal(await page2.locator('#miLoco').isDisabled(), false);
+  await page2.click('#miLoco');
+  assert.equal(await page2.locator('#locoList input').count(), 2);
+  assert.equal(await page2.locator('#locoList input').nth(0).isChecked(), true);
+  await page2.screenshot({ path: S + '/ui_5b_locodlg.png' });
+  await page2.locator('#locoList input').nth(1).check();
+  await page2.waitForFunction(() => document.getElementById('locoName').textContent === 'zweite Lok');
+  assert.equal(await page2.locator('#locoDlg').isVisible(), false);
+
+  // lautstärke-regler in den lok-einstellungen: 128/255 = 50 %, ziehen setzt per POM(cv=266)
+  await page2.click('#menuBtn');
+  await page2.click('#miSettings');
   await page2.waitForFunction(() => !document.getElementById('volRow').hidden);
   assert.equal(await page2.inputValue('#vol'), '128');
   assert.equal(await page2.textContent('#volVal'), '50 %');
@@ -194,14 +257,16 @@ const S = process.argv[2] || '.'; // Verzeichnis für die Screenshots
   await page2.screenshot({ path: S + '/ui_6_menu_volume.png' });
 
   // vollbild (headless chromium kann das)
+  await page2.click('#settingsDlg [data-back]');
   assert.equal(await page2.locator('#fsBtn').isVisible(), true);
   await page2.click('#fsBtn');
   await page2.waitForFunction(() => document.fullscreenElement !== null, null, { timeout: 3000 });
   console.log('vollbild: an');
   await page2.evaluate(() => document.exitFullscreen());
   await page2.click('#menuBtn');
+  await page2.click('#miSettings');
   assert.equal(await page2.textContent('#infoBat'), '80 %');
-  await page2.click('#menuClose');
+  await page2.click('#settingsDlg [data-close]');
 
   // server antwortet nicht mehr -> nach 3 s: 0 balken, rot, "verloren"
   stall = true;

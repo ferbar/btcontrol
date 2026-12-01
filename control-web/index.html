@@ -78,6 +78,9 @@
   .dlg label { display: grid; gap: 4px; }
   .dlg label[hidden] { display: none; }
   .dlg input[type=range] { width: 100%; accent-color: var(--accent); }
+  .dlg a { color: var(--accent); }
+  .dlg .muted { color: var(--muted); margin: 0; }
+  .dlg .opt { display: flex; gap: 10px; align-items: center; padding: 10px 4px; }
   .dlg select { font: inherit; padding: 8px; background: var(--bg); color: var(--text); border: 1px solid var(--line); border-radius: 6px; }
   dl { display: grid; grid-template-columns: auto 1fr; gap: 4px 12px; margin: 0; }
   dt { color: var(--muted); }
@@ -134,18 +137,44 @@
 
 <dialog id="menu" aria-labelledby="menuTitle">
   <div class="dlg">
-    <div class="row"><h2 id="menuTitle">Info</h2><button id="menuClose" class="icon" aria-label="Schließen">✕</button></div>
-    <label id="locoSelRow" hidden>Lok <select id="locoSel"></select></label>
+    <div class="row"><h2 id="menuTitle">Menü</h2><button id="menuClose" class="icon" data-close aria-label="Schließen">✕</button></div>
+    <button id="miLoco" data-dlg="locoDlg" disabled>Lokauswahl</button>
+    <button id="fsBtn" hidden>Vollbild</button>
+    <button id="miSettings" data-dlg="settingsDlg" disabled>Lok-Einstellungen</button>
+    <button data-dlg="aboutDlg">About</button>
+  </div>
+</dialog>
+
+<dialog id="locoDlg" aria-labelledby="locoTitle">
+  <div class="dlg">
+    <div class="row"><button class="icon" data-back aria-label="Zurück">←</button><h2 id="locoTitle">Lokauswahl</h2><button class="icon" data-close aria-label="Schließen">✕</button></div>
+    <div id="locoList"></div>
+  </div>
+</dialog>
+
+<dialog id="settingsDlg" aria-labelledby="setTitle">
+  <div class="dlg">
+    <div class="row"><button class="icon" data-back aria-label="Zurück">←</button><h2 id="setTitle">Lok-Einstellungen</h2><button class="icon" data-close aria-label="Schließen">✕</button></div>
     <label id="volRow" hidden><span>Lautstärke <output id="volVal"></output></span>
       <input type="range" id="vol" min="0" max="255" step="1" aria-label="Lautstärke"></label>
-    <button id="fsBtn" hidden>Vollbild</button>
+    <dl>
+      <dt id="infoBatLabel" hidden>Akku</dt><dd id="infoBat" hidden></dd>
+    </dl>
+    <p id="setNone" class="muted">Diese Lok hat keine Einstellungen.</p>
+  </div>
+</dialog>
+
+<dialog id="aboutDlg" aria-labelledby="aboutTitle">
+  <div class="dlg">
+    <div class="row"><button class="icon" data-back aria-label="Zurück">←</button><h2 id="aboutTitle">About</h2><button class="icon" data-close aria-label="Schließen">✕</button></div>
+    <p><a href="https://github.com/ferbar/btcontrol" target="_blank" rel="noopener">btcontrol auf GitHub</a><br>
+       <a href="/btcontrol.apk" download>Android-App (btcontrol.apk)</a></p>
     <dl>
       <dt>Hostname</dt><dd id="infoHost"></dd>
       <dt>Adresse</dt><dd id="infoUrl"></dd>
       <dt>Server</dt><dd id="infoServer">–</dd>
       <dt>Status</dt><dd id="infoStatus"></dd>
       <dt>Ping</dt><dd id="infoPing">–</dd>
-      <dt id="infoBatLabel" hidden>Akku</dt><dd id="infoBat" hidden></dd>
       <dt>Reconnects</dt><dd id="infoReconnects">0</dd>
       <dt>Letzter Abbruch</dt><dd id="infoLastClose">–</dd>
     </dl>
@@ -190,12 +219,20 @@ function setStatus(text, isErr = false) {
   $('infoStatus').textContent = text;
 }
 
-// ---- Burger Menü (Info) ----
+// ---- Menü: Hauptmenü + Unterdialoge (immer nur einer offen) ----
+const DIALOGS = ['menu', 'locoDlg', 'settingsDlg', 'aboutDlg'];
+function openDlg(id) {
+  for (const d of DIALOGS) if ($(d).open) $(d).close();
+  if (id === 'settingsDlg') $('setNone').hidden = !($('volRow').hidden && $('infoBat').hidden);
+  $(id).showModal();
+}
+for (const d of DIALOGS) $(d).addEventListener('click', (e) => { if (e.target === $(d)) $(d).close(); });   // klick auf den Hintergrund
+for (const b of document.querySelectorAll('[data-dlg]')) b.addEventListener('click', () => openDlg(b.dataset.dlg));
+for (const b of document.querySelectorAll('[data-back]')) b.addEventListener('click', () => openDlg('menu'));
+for (const b of document.querySelectorAll('[data-close]')) b.addEventListener('click', () => b.closest('dialog').close());
 $('infoHost').textContent = location.hostname || 'localhost';
 $('infoUrl').textContent = WS_URL;
-$('menuBtn').addEventListener('click', () => $('menu').showModal());
-$('menuClose').addEventListener('click', () => $('menu').close());
-$('menu').addEventListener('click', (e) => { if (e.target === $('menu')) $('menu').close(); });   // klick auf den Hintergrund
+$('menuBtn').addEventListener('click', () => openDlg('menu'));
 
 // Vollbild: geht nicht überall (z.B. nicht auf dem iPhone) -> Button nur wenn der Browser es kann
 const fsEnabled = document.fullscreenEnabled || document.webkitFullscreenEnabled;
@@ -219,9 +256,9 @@ function setConnectedUi(on) {
     setBattery(-1);
     $('infoPing').textContent = '–';
     $('infoServer').textContent = '–';
-    $('locoSelRow').hidden = true;
     $('volRow').hidden = true;
   }
+  $('miLoco').disabled = $('miSettings').disabled = !on;
 }
 
 // ---- Status vom Server (STATUS_REPLY.info[]) ----
@@ -451,12 +488,14 @@ function recordClose(e) {
 }
 
 function retryLater(msg) {
+  if (paused) return;                                      // Tab im Hintergrund: nicht neu verbinden
   setStatus(`${msg} – neuer Versuch in ${RETRY_MS / 1000} s`, true);
   clearTimeout(retryTimer);
   retryTimer = setTimeout(connect, RETRY_MS);
 }
 
 async function connect() {
+  if (paused) return;
   setStatus('verbinde …');
   let closed = false;                                      // true: onclose hat den Grund schon eingetragen
   try {
@@ -482,11 +521,18 @@ async function connect() {
     let saved = null;
     try { saved = Number(localStorage.getItem(STORE_KEY)); } catch (_) {}
     const idx = Math.max(0, locos.info.findIndex((l) => l.addr === saved));   // zuletzt gewählte Lok, sonst die erste
-    const sel = $('locoSel');
-    sel.replaceChildren(...locos.info.map((l, i) => new Option(`${l.name} (${l.addr})`, i)));
-    sel.value = idx;
-    $('locoSelRow').hidden = locos.info.length < 2;
-    sel.onchange = () => loadLoco(locos.info[sel.value]);
+    $('locoList').replaceChildren(...locos.info.map((l, i) => {
+      const lab = document.createElement('label');
+      lab.className = 'opt';
+      const radio = document.createElement('input');
+      radio.type = 'radio';
+      radio.name = 'loco';
+      radio.checked = i === idx;
+      radio.onchange = () => { loadLoco(l); $('locoDlg').close(); };
+      lab.append(radio, `${l.name} (${l.addr})`);
+      return lab;
+    }));
+    $('miLoco').disabled = locos.info.length < 2;            // bei nur einer Lok gibt es nichts auszuwählen
     await loadLoco(locos.info[idx]);
 
     let pingSent = 0, pingBusy = false;       // immer nur 1 PING offen
@@ -519,7 +565,32 @@ function cleanup() {
   setConnectedUi(false);
 }
 
-connect();
+// ---- Tab im Hintergrund: Verbindung kappen, beim Zurückkommen neu verbinden ----
+// Im Hintergrund erreicht man den Notstop nicht - ohne Verbindung macht der Server selbst einen Notstop
+// (ClientThread::~ClientThread). Das Wiederverbinden danach zählt nicht als "Reconnect".
+let paused = false;
+function pauseConnection() {
+  paused = true;
+  clearTimeout(retryTimer);
+  connectedBefore = false;
+  const b = bt;
+  if (b) {
+    recordAbort('Tab im Hintergrund – Verbindung getrennt (Server: Notstop)');
+    cleanup();                                             // bt = null => onclose/Retry ignorieren das Schließen
+    try { b.close(1000, 'Tab im Hintergrund'); } catch (_) {}
+  }
+  setStatus('pausiert (Tab im Hintergrund)');
+}
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) {
+    pauseConnection();
+  } else if (paused) {
+    paused = false;
+    connect();
+  }
+});
+
+if (document.hidden) pauseConnection(); else connect();     // Tab im Hintergrund geöffnet: erst beim Sichtbarwerden verbinden
 </script>
 </body>
 </html>
