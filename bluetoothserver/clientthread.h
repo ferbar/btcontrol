@@ -14,7 +14,7 @@ struct lastStatus_t {
 
 class ClientThread : public Thread {
 public:
-	ClientThread(int clientID, ProtocolClient *client) : clientID(clientID), client(client) {
+	ClientThread(int clientID, ProtocolClient *protocol) : clientID(clientID), protocol(protocol) {
 		numClients++; // sollte atomic sein
 	};
 
@@ -31,7 +31,7 @@ public:
 	// anzahl clients die gerade laufen
 	static int numClients;
 
-	ProtocolClient *client=NULL;
+	ProtocolClient *protocol=NULL;
 };
 
 #endif
