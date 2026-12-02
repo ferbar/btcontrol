@@ -34,6 +34,11 @@
   .loco { display: flex; gap: 12px; align-items: center; }
   .loco img { width: 96px; height: 64px; object-fit: contain; background: var(--bg); border-radius: 8px; }
   .loco img[hidden] { display: none; }
+  #locoImgs { display: flex; gap: 6px; flex-wrap: wrap; }
+  /* Mehrfachsteuerung: alle Bilder (kleiner) in einer eigenen Zeile über Name und Signal, die Karte wird eben höher */
+  .loco.multi { flex-wrap: wrap; }
+  .loco.multi #locoImgs { flex: 1 1 100%; }
+  .loco.multi img { width: 64px; height: 43px; }
   .loco select { font: inherit; padding: 6px; background: var(--bg); color: var(--text); border: 1px solid var(--line); border-radius: 6px; }
   #locoName { font-weight: 600; }
   .speed { text-align: center; }
@@ -81,6 +86,13 @@
   .dlg a { color: var(--accent); }
   .dlg .muted { color: var(--muted); margin: 0; }
   .dlg .opt { display: flex; gap: 10px; align-items: center; padding: 10px 4px; }
+  #locoList { display: grid; gap: 2px; max-height: 55vh; overflow-y: auto; }
+  .locoRow { display: flex; align-items: center; gap: 4px; border-radius: 8px; }
+  .locoRow.cur { box-shadow: inset 3px 0 0 var(--accent); font-weight: 600; }
+  .locoRow input[type=checkbox] { width: 22px; height: 22px; margin: 0 8px; flex: none; accent-color: var(--accent); }
+  .locoRow button.pick { flex: 1; display: flex; align-items: center; gap: 10px; min-width: 0; text-align: left;
+                         border: 0; background: transparent; padding: 6px 4px; font-weight: inherit; }
+  .locoRow .thumb { width: 48px; height: 32px; object-fit: contain; flex: none; background: var(--bg); border-radius: 4px; }
   .dlg select { font: inherit; padding: 8px; background: var(--bg); color: var(--text); border: 1px solid var(--line); border-radius: 6px; }
   dl { display: grid; grid-template-columns: auto 1fr; gap: 4px 12px; margin: 0; }
   dt { color: var(--muted); }
@@ -98,7 +110,7 @@
 
   <section class="card" id="locoCard" hidden>
     <div class="loco">
-      <img id="locoImg" alt="" hidden>
+      <div id="locoImgs"></div>
       <div id="locoName"></div>
       <div class="status">
         <svg id="signal" class="sig" width="26" height="20" viewBox="0 0 26 20" role="img" aria-label="Verbindung">
@@ -149,6 +161,8 @@
   <div class="dlg">
     <div class="row"><button class="icon" data-back aria-label="Zurück">←</button><h2 id="locoTitle">Lokauswahl</h2><button class="icon" data-close aria-label="Schließen">✕</button></div>
     <div id="locoList"></div>
+    <p id="locoHint" class="muted" hidden></p>
+    <button id="locoPick" class="primary" hidden>Auswählen</button>
   </div>
 </dialog>
 
@@ -205,12 +219,16 @@ function splitFuncName(name) {
 let bt = null;
 let pingTimer = null;
 let batTimer = null;
-let loco = null;                 // {addr, name, imgname, ...}
+let loco = null;                 // führende Lok (= group[0]): {addr, name, imgname, ...} - Name, Bild, Funktionen, Lautstärke, Akku
+let group = [];                  // gesteuerte Loks; mehr als eine = Mehrfachsteuerung (ACC_MULTI, ...)
+let allLocos = [];               // alle Loks vom Server (GETLOCOS)
+const known = new Map();         // addr -> {speed, functions}: letzter bekannter Stand aller Loks (STATUS_REPLY enthält nur geänderte)
+const imgCache = new Map();      // imgname -> Promise<data-URL | '' | null (Fehler)>
 let state = { speed: 0, dir: 1, functions: 0 };
 
 // Adresse vom WebSocket: derselbe Host wie die Seite (der Server prüft den Origin), Port 3031. ?ws=ws://host:port/ überschreibt (Tests)
 const WS_URL = new URLSearchParams(location.search).get('ws') || `ws://${location.hostname || 'localhost'}:3031/`;
-const STORE_KEY = 'btcontrol.loco';   // zuletzt gewählte Lok (Adresse), nur eine Bequemlichkeit - ohne localStorage gehts auch
+const STORE_KEY = 'btcontrol.loco';   // zuletzt gewählte Lok(en) (Adressen, mit Komma getrennt), nur eine Bequemlichkeit - ohne localStorage gehts auch
 let retryTimer = null;
 
 function setStatus(text, isErr = false) {
@@ -223,6 +241,7 @@ function setStatus(text, isErr = false) {
 const DIALOGS = ['menu', 'locoDlg', 'settingsDlg', 'aboutDlg'];
 function openDlg(id) {
   for (const d of DIALOGS) if ($(d).open) $(d).close();
+  if (id === 'locoDlg') buildLocoList();
   if (id === 'settingsDlg') $('setNone').hidden = !($('volRow').hidden && $('infoBat').hidden);
   $(id).showModal();
 }
@@ -251,7 +270,7 @@ function setConnectedUi(on) {
   $('headCard').hidden = on;
   if (!on) {
     $('funcs').replaceChildren();
-    $('locoImg').hidden = true;
+    $('locoImgs').replaceChildren();
     resetPing();
     setBattery(-1);
     $('infoPing').textContent = '–';
@@ -264,9 +283,10 @@ function setConnectedUi(on) {
 // ---- Status vom Server (STATUS_REPLY.info[]) ----
 // speed: 0 wird als Richtung (+1/-1) geschickt, sonst speed*dir. Geschwindigkeiten sind Vielfache von 5.
 function applyStatus(info) {
+  for (const i of info) known.set(i.addr, { speed: i.speed, functions: i.functions });
   if (!loco) return;
   const me = info.find((i) => i.addr === loco.addr);   // enthält nur geänderte Loks, kann leer sein
-  if (!me) return;
+  if (!me) { render(); return; }                       // (andere Loks der Gruppe könnten sich geändert haben)
   state.dir = me.speed < 0 ? -1 : 1;
   state.speed = Math.abs(me.speed) <= 1 ? 0 : Math.abs(me.speed);
   state.functions = me.functions;
@@ -278,8 +298,10 @@ function render() {
   $('speedVal').firstChild.textContent = pct + ' ';
   $('speedBar').style.width = pct + '%';
   $('dir').textContent = state.dir > 0 ? 'Richtung: vorwärts ▶  (wechseln)' : 'Richtung: ◀ rückwärts  (wechseln)';
-  const moving = state.speed !== 0;
-  $('dir').disabled = moving;          // server bricht die Verbindung ab wenn DIR bei speed != 0 kommt
+  // Mehrfachsteuerung: fährt irgendeine Lok der Gruppe, gilt die Gruppe als fahrend. DIR_MULTI prüft der Server nicht
+  // (DIR bei speed != 0 bricht er dagegen mit einem Fehler ab), also dürfen wir die Richtung nur bei Stillstand aller Loks wechseln.
+  const moving = group.some((l) => { const k = known.get(l.addr); return k && Math.abs(k.speed) > 1; });
+  $('dir').disabled = moving;
   $('slower').disabled = !moving;
   $('faster').disabled = state.speed >= MAX_SPEED;
   for (const b of $('funcs').children) {
@@ -306,7 +328,7 @@ function holdButton(btn, name) {
   const fire = async () => {
     if (busy || btn.disabled || !loco) return;
     busy = true;
-    await cmd(name, { addr: loco.addr });
+    await (group.length > 1 ? cmd(name + '_MULTI', { list: addrList() }) : cmd(name, { addr: loco.addr }));
     busy = false;
   };
   const stop = () => { clearInterval(timer); timer = null; };
@@ -324,8 +346,17 @@ function holdButton(btn, name) {
 holdButton($('faster'), 'ACC');
 holdButton($('slower'), 'BREAK');
 
-$('dir').addEventListener('click', () => loco && cmd('DIR', { addr: loco.addr, dir: -state.dir }));
-$('stop').addEventListener('click', () => loco && cmd('STOP', { addr: loco.addr }));
+const addrList = () => group.map((l) => ({ addr: l.addr }));   // {addr} pro Lok: Format von list:A{addr:I} in den *_MULTI Nachrichten
+$('dir').addEventListener('click', () => {
+  if (!loco) return;
+  if (group.length > 1) cmd('DIR_MULTI', { dir: -state.dir, list: addrList() });   // alle bekommen die Richtung der führenden Lok umgedreht
+  else cmd('DIR', { addr: loco.addr, dir: -state.dir });
+});
+$('stop').addEventListener('click', () => {
+  if (!loco) return;
+  if (group.length > 1) cmd('STOP_MULTI', { list: addrList() });
+  else cmd('STOP', { addr: loco.addr });
+});
 
 // ---- Akku: POM(cv=CV_CV_BAT) liefert die CV-Nummer, POM(cv=<die nummer>) dann den Wert 0-255 (-1: keine Messung) ----
 let batCv = null;                // null = noch nicht gefragt, -1 = keine Akku-Messung
@@ -430,9 +461,10 @@ async function loadLoco(l) {
   volCv = -1;
   $('volRow').hidden = true;
   setBattery(-1);
-  $('locoName').textContent = l.name || ('Lok ' + l.addr);
+  $('locoName').textContent = (l.name || ('Lok ' + l.addr)) + (group.length > 1 ? ` + ${group.length - 1}` : '');
+  $('locoName').title = group.map((g) => g.name).join(', ');
   state = { speed: 0, dir: 1, functions: l.functions };
-  applyStatus([l]);
+  applyStatus([known.get(l.addr) ? { ...l, ...known.get(l.addr) } : l]);   // aktueller Stand, falls schon bekannt
 
   const fr = await bt.request('GETFUNCTIONS', { addr: l.addr });
   const box = $('funcs');
@@ -454,19 +486,88 @@ async function loadLoco(l) {
   refreshBat();
   loadVolume();
 
-  // Bild (kleines png) - Fehler sind egal, z.B. wenn die Datei am Server fehlt
-  try { localStorage.setItem(STORE_KEY, String(l.addr)); } catch (_) {}
-  $('locoImg').hidden = true;
-  if (l.imgname) {
-    try {
-      const r = await bt.request('GETIMAGE', { imgname: l.imgname });
-      if (r.img.length) {
-        $('locoImg').src = 'data:image/png;base64,' + r.img;   // img ist im json base64
-        $('locoImg').hidden = false;
-      }
-    } catch (e) { /* ohne Bild weiter */ }
-  }
+  await showImages();
 }
+
+// Bilder aller Loks der Gruppe (führende Lok zuerst). Fehler sind egal, z.B. wenn die Datei am Server fehlt
+async function showImages() {
+  const mine = group.slice();
+  $('locoImgs').parentElement.classList.toggle('multi', mine.length > 1);
+  const imgs = mine.map((l) => {
+    const img = document.createElement('img');
+    img.alt = '';
+    img.title = l.name;
+    img.hidden = true;
+    return img;
+  });
+  $('locoImgs').replaceChildren(...imgs);      // wechselt die Gruppe inzwischen, hängen die alten img nirgends mehr - egal
+  await Promise.all(mine.map(async (l, i) => {
+    const url = await getImage(l.imgname);
+    if (url) { imgs[i].src = url; imgs[i].hidden = false; }
+  }));
+}
+
+// ---- Bilder: GETIMAGE, pro Dateiname nur einmal holen ----
+function getImage(name) {
+  if (!name) return Promise.resolve('');
+  if (!imgCache.has(name)) {
+    const p = (async () => {
+      try {
+        const r = await bt.request('GETIMAGE', { imgname: name });
+        return r.img.length ? 'data:image/png;base64,' + r.img : '';     // img ist im json base64
+      } catch (e) { return null; }                                       // z.B. Verbindung weg -> nicht merken
+    })();
+    imgCache.set(name, p);
+    p.then((u) => { if (u === null) imgCache.delete(name); });
+  }
+  return imgCache.get(name).then((u) => u || '');
+}
+
+// ---- Lok(en) wählen: 1 Lok oder Mehrfachsteuerung (die erste Lok führt: Anzeige, Funktionen, Lautstärke) ----
+async function selectLocos(list) {
+  group = list;
+  try { localStorage.setItem(STORE_KEY, list.map((l) => l.addr).join(',')); } catch (_) {}
+  await loadLoco(list[0]);
+}
+
+// Lokliste im Dialog: [Checkbox] [Bild] [Name]. Klick auf Bild/Name wählt genau diese Lok, die Checkboxen sammeln
+// eine Mehrfachsteuerung (Reihenfolge des Anhakens: die zuerst angehakte Lok führt). Die aktuelle Auswahl ist markiert.
+let picked = [];
+function updatePickBtn() {
+  $('locoPick').hidden = picked.length === 0;
+  $('locoPick').textContent = picked.length > 1 ? 'Mehrfachsteuerung' : 'Auswählen';
+  $('locoHint').hidden = picked.length < 2;
+  $('locoHint').textContent = picked.length > 1 ? `Führende Lok: ${picked[0].name} (zuerst angehakt)` : '';
+}
+function buildLocoList() {
+  picked = [];
+  $('locoList').replaceChildren(...allLocos.map((l) => {
+    const row = document.createElement('div');
+    row.className = 'locoRow' + (group.includes(l) ? ' cur' : '');
+    const chk = document.createElement('input');
+    chk.type = 'checkbox';
+    chk.setAttribute('aria-label', 'Mehrfachsteuerung: ' + l.name);
+    chk.addEventListener('change', () => {
+      picked = chk.checked ? [...picked, l] : picked.filter((x) => x !== l);
+      updatePickBtn();
+    });
+    const pick = document.createElement('button');
+    pick.className = 'pick';
+    const img = document.createElement('img');
+    img.className = 'thumb';
+    img.alt = '';
+    img.style.visibility = 'hidden';
+    const name = document.createElement('span');
+    name.textContent = `${l.name} (${l.addr})`;
+    pick.append(img, name);
+    pick.addEventListener('click', () => { selectLocos([l]); $('locoDlg').close(); });
+    row.append(chk, pick);
+    getImage(l.imgname).then((u) => { if (u) { img.src = u; img.style.visibility = ''; } });
+    return row;
+  }));
+  updatePickBtn();
+}
+$('locoPick').addEventListener('click', () => { selectLocos(picked); $('locoDlg').close(); });
 
 // ---- Verbinden: automatisch beim Laden, bei Verbindungsverlust nach RETRY_MS neu ----
 // ---- Reconnects + Grund vom letzten Abbruch (Info-Box) ----
@@ -518,22 +619,14 @@ async function connect() {
 
     const locos = await bt.request('GETLOCOS');
     if (!locos.info.length) throw new Error('keine Lok definiert (lokdef.csv)');
-    let saved = null;
-    try { saved = Number(localStorage.getItem(STORE_KEY)); } catch (_) {}
-    const idx = Math.max(0, locos.info.findIndex((l) => l.addr === saved));   // zuletzt gewählte Lok, sonst die erste
-    $('locoList').replaceChildren(...locos.info.map((l, i) => {
-      const lab = document.createElement('label');
-      lab.className = 'opt';
-      const radio = document.createElement('input');
-      radio.type = 'radio';
-      radio.name = 'loco';
-      radio.checked = i === idx;
-      radio.onchange = () => { loadLoco(l); $('locoDlg').close(); };
-      lab.append(radio, `${l.name} (${l.addr})`);
-      return lab;
-    }));
-    $('miLoco').disabled = locos.info.length < 2;            // bei nur einer Lok gibt es nichts auszuwählen
-    await loadLoco(locos.info[idx]);
+    allLocos = locos.info;
+    for (const l of allLocos) known.set(l.addr, { speed: l.speed, functions: l.functions });
+    let saved = [];
+    try { saved = (localStorage.getItem(STORE_KEY) || '').split(',').map(Number); } catch (_) {}
+    let start = saved.map((a) => allLocos.find((l) => l.addr === a)).filter(Boolean);   // zuletzt gewählte Loks, soweit es sie noch gibt
+    if (!start.length) start = [allLocos[0]];
+    $('miLoco').disabled = allLocos.length < 2;              // bei nur einer Lok gibt es nichts auszuwählen
+    await selectLocos([...new Set(start)]);
 
     let pingSent = 0, pingBusy = false;       // immer nur 1 PING offen
     pingTimer = setInterval(async () => {
@@ -561,7 +654,8 @@ async function connect() {
 function cleanup() {
   clearInterval(pingTimer); pingTimer = null;
   clearInterval(batTimer); batTimer = null;
-  bt = null; loco = null;
+  bt = null; loco = null; group = []; allLocos = [];
+  known.clear();
   setConnectedUi(false);
 }
 
