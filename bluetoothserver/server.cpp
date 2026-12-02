@@ -47,9 +47,6 @@
 #include "WScommClient.h"
 #include "websocketclient.h"
 #endif
-#ifdef INCL_X11
-#include "clientthread_X11.h"
-#endif
 
 #include <stdexcept>
 
@@ -231,12 +228,6 @@ static void *phoneClient(void *data)
 	pthread_cleanup_push(unregisterPhoneClient,data);
 
 	try {
-#ifdef INCL_X11
-		if(cfg_X11) {
-			ClientThreadX11 client(startupData->clientID, createProtocolClient(startupData));
-			client.run();
-		} else 
-#endif
 		{
 # warning todo: phoneClient() auf thread.start() umstellen (das braucht dann aber ein array mit den threads)
 			ClientThread client(startupData->clientID, createProtocolClient(startupData));

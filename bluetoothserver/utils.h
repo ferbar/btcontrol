@@ -26,10 +26,6 @@ void writeFile(const std::string &filename, const std::string &data);
 extern bool cfg_debug;
 extern int cfg_tcpTimeout;
 
-#ifdef INCL_X11
-extern bool cfg_X11;
-#endif
-
 // macht aus blah "blah"
 #define     _STR(x)   _VAL(x)
 #define     _VAL(x)   #x

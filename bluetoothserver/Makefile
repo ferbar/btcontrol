@@ -47,20 +47,6 @@ Makefile.config:
 		fi
 	@echo .
 	
-	@echo -e "checking X11-dev"
-	@# X11 + X11 test + newline wegtun
-	@x11libs=$$(pkg-config --libs x11 && pkg-config --libs xtst) ;\
-		if [ $$? = 0 ] ; then \
-			echo "found" ;\
-			x11libs=$$(echo $$x11libs) ;\
-			echo "LDFLAGS+=$$x11libs" >> Makefile.config	;\
-			echo "CFLAGS+=-DINCL_X11" >> Makefile.config	;\
-			echo "btserver: clientthread_X11.o" >> Makefile.config ;\
-		else						\
-			echo "not found - X11 disabled"	;\
-		fi
-	@echo .
-	
 	@echo -e "checking libqrencode (qrencode-devel)"
 	@qrcodelibs=$$(pkg-config --libs libqrencode) ;\
 		if [ $$? = 0 ] ; then \

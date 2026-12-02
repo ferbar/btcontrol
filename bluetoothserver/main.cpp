@@ -78,10 +78,6 @@ bool cfg_dump=false;
 const char *cfg_hostname="127.0.0.1";
 int cfg_port=4303;
 
-#ifdef INCL_X11
-bool cfg_X11=false;
-#endif
-
 int cfg_tcpTimeout=10; // TCP RX Timeout in sekunden
 Hardware *hardware=NULL;
 
@@ -181,9 +177,6 @@ int main(int argc, char *argv[])
 			{"version", 0, NULL, 'v'},
 			{"server", 1, NULL, 's'},
 			{"port", 1, NULL, 'p'},
-#ifdef INCL_X11
-			{"x11",0,NULL, 'x'},
-#endif
 			{0, 0, 0, 0}
 		};
 		c = getopt_long(argc, argv, "hduvs:p:x", long_options, &option_index);
@@ -221,8 +214,8 @@ int main(int argc, char *argv[])
 #ifdef RASPI_ACT_LED
 				printf("+RASPI_ACT_LED=" _STR(RASPI_ACT_LED) " ");
 #endif
-#ifdef INCL_X11
-				printf("+X11 ");
+#ifdef HAVE_WEBSOCKET
+				printf("+HAVE_WEBSOCKET ");
 #endif
 				printf("\n");
 				exit(0);
@@ -236,11 +229,6 @@ int main(int argc, char *argv[])
 					exit(255);
 				}
 				break;
-#ifdef INCL_X11
-			case 'x':
-				cfg_X11=true;
-				break;
-#endif
 			default:
 				case 'h':
 				printf("btserver\n"
@@ -250,9 +238,6 @@ int main(int argc, char *argv[])
 					"	[-u|--dump]\tdump protocol.dat, lokdef.csv\n"
 					"	[-s|--server SERVER]\tSRCP server to connect to, default localhost\n"
 					"	[-p|--port PORT]\tSRCP port number to connect to, default 4303\n"
-#ifdef INCL_X11
-					"	[-x]--x11\tX11 ctl - disables SRCP\n"
-#endif
 					"\n"
 					"connects to Velleman k8055 USB board (PWM) or SRCP server (DCC)\n");
 				exit(0);
@@ -319,9 +304,6 @@ int main(int argc, char *argv[])
 #endif
 	NOTICEF("btserver starting...");
 
-#ifdef INCL_X11
-	if(!cfg_X11) {
-#endif
 		try {
 			initPlatine();
 		} catch(const char *errormsg) {
@@ -339,9 +321,6 @@ int main(int argc, char *argv[])
 				abort();
 			}
 		}
-#ifdef INCL_X11
-	}
-#endif
 
 	int port=3030;
 #ifdef HAVE_WEBSOCKET
