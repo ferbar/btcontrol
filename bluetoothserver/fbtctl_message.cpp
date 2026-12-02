@@ -170,21 +170,21 @@ void FBTCtlMessage::clear()
 	this->data=NULL;
 }
 
-int FBTCtlMessage::getIntVal()
+int FBTCtlMessage::getIntVal() const
 {
 	if(type != MessageLayout::INT) throw std::runtime_error("invalid type(int)");
 	data_int_t &d=static_cast<data_int_t &>(*data);
 	return d.ival;
 }
 
-std::string FBTCtlMessage::getStringVal()
+std::string FBTCtlMessage::getStringVal() const
 {
 	if(this->type != MessageLayout::STRING) throw std::runtime_error("invalid type(string)");
 	data_string_t &d=static_cast<data_string_t &>(*data);
 	return d.sval;
 }
 
-int FBTCtlMessage::getArraySize()
+int FBTCtlMessage::getArraySize() const
 {
 	if(this->type != MessageLayout::ARRAY) throw std::runtime_error("invalid type(no array)");
 	data_array_t &d=static_cast<data_array_t &>(*data);
@@ -208,6 +208,18 @@ FBTCtlMessage &FBTCtlMessage::operator [](int i)
 	return d->arrayVal[i];
 }
 
+const FBTCtlMessage &FBTCtlMessage::operator [](int i) const
+{
+	// DEBUGF("[%d]", i);
+	if(this->type != MessageLayout::ARRAY) throw std::runtime_error(utils::format("invalid type=%d(no array), index [%d]", type, i));
+	data_array_t *d=static_cast<data_array_t *>(&*data);
+	assert(d);
+	if((signed)d->arrayVal.size() <= i) {
+		d->arrayVal.push_back(FBTCtlMessage(MessageLayout::STRUCT));
+	}
+	return d->arrayVal.at(i);
+}
+
 FBTCtlMessage &FBTCtlMessage::operator [](const std::string &s)
 {
 	// DEBUGF("[%s]", s.c_str());
@@ -223,12 +235,12 @@ FBTCtlMessage &FBTCtlMessage::operator [](const std::string &s)
 const FBTCtlMessage &FBTCtlMessage::operator [](const std::string &s) const
 {
 	// DEBUGF("[%s]", s.c_str());
-	if(this->type < MessageLayout::STRUCT) throw std::runtime_error(utils::format("invalid type=%d (no struct)",this->type));
+	if(this->type < MessageLayout::STRUCT) throw std::runtime_error(utils::format("invalid type=%d (no struct) index [%s]",this->type, s.c_str()));
 	data_struct_t *d=static_cast<data_struct_t *>(&*data);
 	if(!d) {
 		throw std::runtime_error("operator[] const, structVal not initialized");
 	}
-	return d->structVal[s];
+	return d->structVal.at(s);
 }
 
 std::string FBTCtlMessage::getBinaryMessage(const MessageLayout *layout) const

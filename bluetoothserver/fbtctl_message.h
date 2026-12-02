@@ -62,11 +62,12 @@ public:
 	MessageLayout::DataType getType() const { return this->type; } ;
 
 
-	int getIntVal();
-	std::string getStringVal();
-	int getArraySize();
+	int getIntVal() const;
+	std::string getStringVal() const;
+	int getArraySize() const;
 	FBTCtlMessage &operator [](int i);
 	FBTCtlMessage &operator [](const std::string &s);
+	const FBTCtlMessage &operator [](int i) const;
 	const FBTCtlMessage &operator [](const std::string &s) const;
 
 	void readMessage(InputReader &in, const MessageLayout *layout=NULL);
