@@ -28,15 +28,19 @@
 #include "utils.h"
 #include <stdexcept>
 
-std::vector<lokdef_t> lokdef;
 #define TAG "lokdef"
+
+#ifdef SERVER
+std::vector<lokdef_t> lokdef;
+#endif
+
 
 /**
  * liefert den index
  * @return < 0 wenn lok nicht gefunden
  * @throws invalid address 
  */
-int getAddrIndex(int addr)
+int getAddrIndex(const std::vector<lokdef_t> &lokdef, int addr)
 {
 	int i=0;
 	while(lokdef[i].addr) {
@@ -92,7 +96,7 @@ const char *getnext(const char **pos)
  *
  * @return true = sussess
  */
-bool readLokdef()
+bool readLokdef(std::vector<lokdef_t> &lokdef)
 {
 #define LOKDEF_FILENAME "conf/lokdef.csv"
 	std::string lokdefCsv = readFile(LOKDEF_FILENAME);
@@ -172,7 +176,7 @@ bool readLokdef()
 	return true;
 }
 
-void dumpLokdef()
+void dumpLokdef(const std::vector<lokdef_t> &lokdef)
 {
 	int n=0;
 	printf("----------------- dump lokdef -------------------------\n");

@@ -2,7 +2,7 @@
 .PHONY: tags clean help
 
 SHELL:=/bin/bash
-CFLAGS=-g -O0 -Wall -Wformat
+CFLAGS=-g -O0 -Wall -Wformat -DSERVER
 CFLAGS_DEP=-MMD -MF $(dir $@).$(notdir $(basename $@)).d
 
 # clock_gettime will -lrt
@@ -298,10 +298,6 @@ install: install_lighttpd
 		echo "adding DiscoverableTimeout = 0" ;	\
 		sed -i 's/\[General\]/[General]\n# config by btcontrol\nDiscoverableTimeout = 0/' /etc/bluetooth/main.conf ; \
 	fi
-
-search-ibm-desktop:
-	nmap -sP 192.168.0.1-240
-	# for i in `seq 1 240` ; do (ping -W 1 -c 1 192.168.0.$$i 2>&1| grep -B 1 "transmitted, 1") & pid=$!; done
 
 %.o : %.cpp %.h
 	${CPP} ${CFLAGS_DEP} ${CFLAGS} -c -o $@  $<

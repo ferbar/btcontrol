@@ -30,8 +30,10 @@ struct lokdef_t {
 	int lastClientID;
 };
 
-// darf kein pointer auf const sein weil .currspeed und func wird ja geändert
+// darf kein pointer auf const sein weil .currspeed und func wird ja geändert, client hat kein globales lokdef mehr, pointer darf sich nach init nicht mehr ändern (keine locks)
+#ifdef SERVER
 extern std::vector<lokdef_t> lokdef;
+#endif
 
 /*= {
 //	{1,"lok1"},
@@ -55,10 +57,16 @@ extern std::vector<lokdef_t> lokdef;
 */
 
 
-int getAddrIndex(int addr);
+int getAddrIndex(const std::vector<lokdef_t> &lokdef, int addr);
+#ifdef SERVER
+int getAddrIndex(int addr) {return getAddrIndex(lokdef, addr); };
+#endif
 
-bool readLokdef();
+bool readLokdef(std::vector<lokdef_t> &lokdef);
 
-void dumpLokdef();
+void dumpLokdef(const std::vector<lokdef_t> &lokdef);
+#ifdef SERVER
+void dumpLokdef() { return dumpLokdef(lokdef); }
+#endif
 
 #endif
