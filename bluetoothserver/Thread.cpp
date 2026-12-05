@@ -57,6 +57,7 @@ void *Thread::startupThread(void *ptr) {
 		// pthread_cleanup_pop(true);
 		t->exited=true;
 		if(t->autodelete) {
+			DEBUGF("deleting object %p", t);
 			delete t;
 		}
 		throw; // rethrow exeption bis zum pthread_create, dort isses dann aus

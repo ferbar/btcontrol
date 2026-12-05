@@ -4,7 +4,8 @@
 
 class Thread {
 public:
-	Thread() : thread(0),exited(false),autodelete(false) {};
+	Thread(bool autodelete=false) : thread(0),exited(false),autodelete(autodelete) {};
+	/// wird bei autodelete am thread ende aufgerufen
 	virtual ~Thread() {};
 	// disable copy constructors
 	Thread(const Thread&) = delete;
@@ -15,18 +16,18 @@ public:
 	void cancel(bool join);
 	bool isRunning();
 	void testcancel();
-	// delete *this after run() exits
-	void setAutodelete() {this->autodelete=true; };
 
 	int getId() { return this->thread; };
 
 	virtual const char *which() { return ""; };
 
 private:
+	/// wird im neuen thread in einem try/catch block aufgerufen
 	virtual void run()=0;
 	pthread_t thread;
 	static void *startupThread(void *ptr);
 	bool exited;
+	/// delete *this after run() exits
 	bool autodelete;
 #ifdef ESP32
 	int cancelstate; // hat die esp32 lib nicht
