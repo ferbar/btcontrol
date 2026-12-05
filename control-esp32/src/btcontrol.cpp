@@ -113,7 +113,7 @@ void showVoltage()
 #ifdef HAVE_BLUETOOTH
         } else {
           // isConnected throws an exception if not yet initialized.
-          if(controlClientThread.client && controlClientThread.client->isConnected()) {
+          if(controlClientThread.protocol.client && controlClientThread.protocol.client->isConnected()) {
             rssi=btClient.getRssi();
             prefix=" Bt:";
           }
