@@ -51,7 +51,8 @@ protected:
 
 class PlayAsyncData : public Thread {
 public:
-	PlayAsyncData(const Sample &sample, int position) : sample(sample), position(position) {};
+	// Thread(true) -> löscht sich nach abspielende von alleine
+	PlayAsyncData(const Sample &sample, int position) : Thread(true), sample(sample), position(position) {};
 	const Sample &sample;
 	int position;
 	void run();
@@ -68,9 +69,7 @@ public:
 	~PlayAsync() {
 		if(this->data != NULL) {
 			if(data->isRunning()) {
-				data->setAutodelete();
-			} else {
-				delete data;
+				data->cancel(false); // wegen autodelete vom PlayAsyncData macht der selbst ein delete data
 			}
 		}
 	}

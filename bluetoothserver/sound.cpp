@@ -1090,22 +1090,9 @@ static void async_callback(snd_async_handler_t *ahandler)
 PlayAsync::PlayAsync(const Sample &sample) : data(NULL) {
 	PlayAsyncData *data = new PlayAsyncData(sample, 0);
 	data->start();
-	data->setAutodelete();
-}
-
-PlayAsync::PlayAsync(PlayAsyncData *data) : data(NULL) {
-	data->start();
-	data->setAutodelete();
 }
 
 void PlayAsync::play(PlayAsyncData *data) {
-	if(this->data != NULL) {
-		if(this->data->isRunning()) {
-			this->data->setAutodelete();
-		} else {
-			delete this->data;
-		}
-	}
 	this->data=data;
 	data->start();
 	// no autodelete here !! data->setAutodelete();
