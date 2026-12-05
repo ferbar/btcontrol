@@ -90,7 +90,6 @@ public:
   const char * which() const { return "GuiViewConnectServer"; };
   static bool canRetryConnect();
 protected:
-  static int nLokdef;
   static IPAddress host;
   static int port;
   int abortConnect=0;
