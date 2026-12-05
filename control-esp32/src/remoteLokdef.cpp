@@ -9,25 +9,27 @@
 
 bool refreshLokdef=false;
 
-lokdef_t *initLokdef(FBTCtlMessage &reply)
+# warning da fehlt ein lock
+void initLokdef(const FBTCtlMessage &reply)
 {
 	DEBUGF("initLokdef");
 	PRINT_FREE_HEAP("initLokdef");
-	lokdef_t *tmplokdef=NULL;
+	std::vector<lokdef_t> tmplokdef;
 	int nLocos=reply["info"].getArraySize();
 	DEBUGF("initLokdef n=%d+1, need: %dB", nLocos, sizeof(lokdef_t) * (nLocos+1));
-	tmplokdef = (lokdef_t *) calloc(sizeof(lokdef_t),nLocos+1);
+	/*
 	if(!tmplokdef) {
 		ERRORF("failed to allocate lokdef (%dB)", sizeof(lokdef_t) * (nLocos+1));
 		throw std::runtime_error("failed to allocate lokdef");
 	}
+	*/
 
 	for(int i=0; i < nLocos; i++) {
 		DEBUGF("initLokdef %d, name: %s", i, reply["info"][i]["name"].getStringVal().c_str());
 		tmplokdef[i].currdir=0;
 		tmplokdef[i].addr=reply["info"][i]["addr"].getIntVal();
-		strncpy(tmplokdef[i].name, reply["info"][i]["name"].getStringVal().c_str(), sizeof(lokdef[i].name));
-		strncpy(tmplokdef[i].imgname, reply["info"][i]["imgname"].getStringVal().c_str(), sizeof(lokdef[i].imgname));
+		strncpy(tmplokdef[i].name, reply["info"][i]["name"].getStringVal().c_str(), sizeof(tmplokdef[i].name));
+		strncpy(tmplokdef[i].imgname, reply["info"][i]["imgname"].getStringVal().c_str(), sizeof(tmplokdef[i].imgname));
 		int speed=reply["info"][i]["speed"].getIntVal();
 		tmplokdef[i].currspeed=abs(speed);
 		tmplokdef[i].currdir=speed >=0 ? true : false;
@@ -43,7 +45,7 @@ lokdef_t *initLokdef(FBTCtlMessage &reply)
 	return tmplokdef;
 }
 
-void initLokdefFunctions(lokdef_t *lokdef, int loknum, FBTCtlMessage &reply)
+void initLokdefFunctions(std::vector<lokdef_t> &lokdef, int loknum, const FBTCtlMessage &reply)
 {
 	DEBUGF("initLokdefFunctions");
 	int nFunc=reply["info"].getArraySize();

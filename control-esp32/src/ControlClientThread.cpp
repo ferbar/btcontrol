@@ -6,13 +6,14 @@
 #include "message_layout.h"
 #include "Thread.h"
 #include "lokdef.h"
+#include "remoteLokdef.h"
 
 #define TAG "ControlClientThread"
 
 #define MAX_QUEUE_LENGTH 5
 #define CLIENT_TIMEOUT 10
 
-ControlClientThread::ControlClientThread() : CommThread(0, CLIENT_TIMEOUT)
+ControlClientThread::ControlClientThread(bool autodelete) : protocol(CLIENT_TIMEOUT), Thread(autodelete)
 {
 }
 
@@ -21,6 +22,7 @@ lokdef_t &ControlClientThread::getCurrLok()
   if(this->selectedAddrIndex < 0)
     throw std::runtime_error("ControlClientThread::getCurrLok() invalid selectedAddrIndex");
   int i=0;
+  #warning: if this->selectedAddrIndex >= lokdef.size throw ....
   while(lokdef[i].addr) {
     if(this->selectedAddrIndex == i) {
       return lokdef[this->selectedAddrIndex];
@@ -35,7 +37,7 @@ void ControlClientThread::sendPing()
 {
 	DEBUGF("ControlClientThread::sendPing()");
 	FBTCtlMessage ping(messageTypeID("PING"));
-	this->sendMessage(ping);
+	this->protocol.sendMessage(ping);
 }
 
 void ControlClientThread::sendFunc(int funcNr, bool enable)
@@ -76,7 +78,7 @@ void ControlClientThread::run()
 	DEBUGF("ControlClientThread::run()");
 
 	try {
-		auto heloMsg=this->readMessage();
+		auto heloMsg=this->protocol.readMessage();
 		if(!heloMsg.isType("HELO")) {
 			throw std::runtime_error("didn't receive HELO");
 		}
@@ -102,11 +104,11 @@ void ControlClientThread::run()
 #warning todo: lock
 				ControlClientThreadQueueElement item=this->cmdQueue.front();
 				this->cmdQueue.pop();
-				DEBUGF("/%d: sending command %s with callback (queue length: %d)", this->msgNum, messageTypeName(item.cmd.getType()).c_str(), this->getQueueLength());
+				DEBUGF("/%d: sending command %s with callback (queue length: %d)", this->protocol.msgNum, messageTypeName(item.cmd.getType()).c_str(), this->getQueueLength());
 				callback=item.callback;
-				this->sendMessage(item.cmd);
+				this->protocol.sendMessage(item.cmd);
 			}
-			FBTCtlMessage reply=this->readMessage();
+			FBTCtlMessage reply=this->protocol.readMessage();
 			long timeRxReceived=millis();
 			long timetaken=timeRxReceived-timeStart;
 			if(this->pingMax < timetaken) this->pingMax=timetaken;
@@ -114,10 +116,10 @@ void ControlClientThread::run()
 			this->pingAvg+=timetaken;
 			this->pingCount++;
 
-			DEBUGF("/%d: received message %s in %ldms", this->msgNum, messageTypeName(reply.getType()).c_str(), timetaken);
+			DEBUGF("/%d: received message %s in %ldms", this->protocol.msgNum, messageTypeName(reply.getType()).c_str(), timetaken);
 			// reply.dump();
 			if(callback) {
-				DEBUGF("/%d: calling query callback for message type %s", this->msgNum, messageTypeName(reply.getType()).c_str());
+				DEBUGF("/%d: calling query callback for message type %s", this->protocol.msgNum, messageTypeName(reply.getType()).c_str());
 				callback(reply);
 			}
 			if(reply.isType("STATUS_REPLY")) {
@@ -127,35 +129,32 @@ void ControlClientThread::run()
 					int speed=reply["info"][i]["speed"].getIntVal();
 					int functions=reply["info"][i]["functions"].getIntVal();
 					// AvailLocosListItem item=(AvailLocosListItem)ControlAction.availLocos.get(Integer.valueOf(addr));
-					DEBUGF("/%d: changed addr %i, speed: %d, functions: %0x  lokdef:%p##################", this->msgNum, addr, speed, functions, lokdef);
-					if(lokdef) { // ist beim start NULL, wird erst mit GETLOCOS initialisiert
-						int addr_index=getAddrIndex(addr);
-						if(addr_index >=0) {
-							// DEBUGF("           index=%d", addr_index);
-							lokdef[addr_index].currspeed=abs(speed);
-							lokdef[addr_index].currdir= (speed >= 0) ? 1 : -1;
-							for(int i=0; i < MAX_NFUNC; i++) {
-								// DEBUGF("       [%d] = %d", i, ( (1 << i) & functions )  ? true : false);
-								lokdef[addr_index].func[i].ison=( (1 << i) & functions )  ? true : false;
-							}
-						// changedAddrIndex[addr_index]=true;
+					DEBUGF("/%d: changed addr %i, speed: %d, functions: %0x  lokdef:%p##################", this->protocol.msgNum, addr, speed, functions, lokdef);
+					int addr_index=getAddrIndex(addr);
+					if(addr_index >=0) {
+						// DEBUGF("           index=%d", addr_index);
+						lokdef[addr_index].currspeed=abs(speed);
+						lokdef[addr_index].currdir= (speed >= 0) ? 1 : -1;
+						for(int i=0; i < MAX_NFUNC; i++) {
+							// DEBUGF("       [%d] = %d", i, ( (1 << i) & functions )  ? true : false);
+							lokdef[addr_index].func[i].ison=( (1 << i) & functions )  ? true : false;
 						}
-					
+					// changedAddrIndex[addr_index]=true;
 					}
 				}
 			}
-			this->msgNum++;
+			this->protocol.msgNum++;
 			this->testcancel();
 		}
 	} catch(const std::exception &e) { // testcancel + runtime_error
 		ERRORF("ControlClientThread::run exception [%s]. closing clientthread", e.what());
-		this->close();
+		this->protocol.close();
 		this->lastError=e.what();
 		// rethrow
 		throw;
 	} catch(...) { // testcancel + runtime_error
 		ERRORF("ControlClientThread::run exception. closing clientthread");
-		this->close();
+		this->protocol.close();
 		// rethrow
 		throw;
 	}
@@ -189,3 +188,15 @@ private:
 	int pingAvg=0;
 	int pingCount=0;
 */
+
+void ControlClientThread::initLokdef(const FBTCtlMessage &reply)
+{
+	this->lokdef=::initLokdef(reply);
+}
+
+void ControlClientThread::initLokdefFunctions(int loknum, const FBTCtlMessage &reply)
+{
+	::initLokdefFunctions(this->lokdef, loknum, reply);
+}
+
+

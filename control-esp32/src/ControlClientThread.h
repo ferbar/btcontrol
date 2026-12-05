@@ -1,7 +1,8 @@
 #include <queue>
 #include <functional>
+#include <vector>
 #include "Thread.h"
-#include "CommThread.h"
+#include "BTcommClient.h"
 #include "lokdef.h"
 
 // c++11 muss das schon können
@@ -16,9 +17,9 @@ public:
 };
 
 
-class ControlClientThread : public CommThread {
+class ControlClientThread : public Thread {
 public:
-	ControlClientThread();
+	ControlClientThread(bool autodelete=false);
 	virtual void run();
 	// send command, exec callback wenn command received
 	void query(FBTCtlMessage cmd, CallbackCmdFunction callback);
@@ -46,6 +47,12 @@ public:
   virtual const char *which() { return "ControlClientThread"; };
 
 	std::string lastError;
+
+	BTcommClient protocol;
+
+	void initLokdef(const FBTCtlMessage &reply);
+	void initLokdefFunctions(int loknum, const FBTCtlMessage &reply);
+	std::vector<lokdef_t> lokdef;
 
 private:
 	bool waitForItemInQueueTimeout();

@@ -2,5 +2,5 @@
 
 extern bool refreshLokdef;
 
-lokdef_t *initLokdef(FBTCtlMessage &reply);
-void initLokdefFunctions(lokdef_t *lokdef, int loknum, FBTCtlMessage &reply);
+std::vector<lokdef_t> initLokdef(const FBTCtlMessage &reply);
+void initLokdefFunctions(std::vector<lokdef_t> &lokdef, int loknum, const FBTCtlMessage &reply)

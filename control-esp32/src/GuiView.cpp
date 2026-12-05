@@ -28,7 +28,6 @@
 #include "Button2Data.h"
 #include "ControlClientThread.h"
 #include "lokdef.h"
-#include "remoteLokdef.h"
 #include "Hardware.h"
 
 #include "tcpclient.h"
@@ -618,8 +617,6 @@ void GuiViewConnectWifi::displaySelectServer() {
 }
 
 // ============================================================= ConnectServer ==========================
-int GuiViewConnectServer::nLokdef=0;
-
 IPAddress GuiViewConnectServer::host;
 int GuiViewConnectServer::port;
 #ifdef HAVE_BLUETOOTH
@@ -632,6 +629,7 @@ void GuiViewConnectServer::init() {
   TCPClient *client=NULL;
 	try {
 		assert(!controlClientThread.isRunning());
+/* -> zamräumen wird über begin doDelete=true/false bestimmt
     if(controlClientThread.client != NULL
 #ifdef HAVE_BLUETOOTH
       && controlClientThread.client != &btClient
@@ -640,6 +638,7 @@ void GuiViewConnectServer::init() {
       delete(controlClientThread.client);
       controlClientThread.client=NULL;
     }
+	*/
 #ifdef HAVE_BLUETOOTH
     if(this->btAddr) {
       DEBUGF("connecting to %s c%d", this->btAddr.toString().c_str(), channel);
@@ -650,14 +649,14 @@ void GuiViewConnectServer::init() {
       PRINT_FREE_HEAP("after wifi disable");
       // 202304: ein sleep da macht den connect auch nicht zuverlässiger
       btClient.connect(this->btAddr, this->channel);
-  		controlClientThread.begin(&btClient, false);
+      controlClientThread.protocol.begin(&btClient, false);
     } else 
 #endif
     {
       DEBUGF("connecting to %s:%d", this->host.toString().c_str(), this->port);
       client=new TCPClient();
       client->connect(this->host, this->port);
-  		controlClientThread.begin(client, true );
+      controlClientThread.protocol.begin(client, true );
     }
     DEBUGF("starting controlClientThread");
     controlClientThread.start();
@@ -665,7 +664,7 @@ void GuiViewConnectServer::init() {
 		NOTICEF("error connecting / starting client thread (%s)", e.what());
     if(client) {
       delete(client);
-      controlClientThread.client=NULL;
+      controlClientThread.protocol.client=NULL;
     }
 #ifdef HAVE_BLUETOOTH
     if(this->btAddr) {
@@ -680,16 +679,8 @@ void GuiViewConnectServer::init() {
 	controlClientThread.query(cmd,[this](FBTCtlMessage &reply) {
 		DEBUGF("GuiViewConnectServer::init() GETLOCOS_REPLY");
 		if(reply.isType("GETLOCOS_REPLY")) {
-			lokdef_t *orglokdef=lokdef;
-			nLokdef=0;
-			// !!!! race condition !!!!!
-			lokdef=initLokdef(reply);
-			if(orglokdef != NULL) {
-				free(orglokdef);
-			}
-			while(lokdef[nLokdef].addr) {
-				nLokdef++;
-			}
+#warning race condition
+			controlClientThread.initLokdef(reply);
 			GuiView::startGuiView(new GuiViewControlLocoSelectLoco());
 		} else {
 			ERRORF("invalid reply received");
@@ -730,7 +721,7 @@ int GuiViewControlLocoSelectLoco::firstLocoDisplayed=0;
 void GuiViewControlLocoSelectLoco::init() {
 	DEBUGF("GuiViewControlLocoSelectLoco::init()");
 	controlClientThread.selectedAddrIndex=0;
-	if(lokdef[0].addr && ! lokdef[1].addr) {  // only one loco in list
+	if(controlClientThread.lokdef.size()==1) {  // only one loco in list
 		GuiView::startGuiView(new GuiViewControlLoco());
 		return;
 	}
@@ -747,7 +738,7 @@ void GuiViewControlLocoSelectLoco::init() {
 	);
   // Down
   btn2.setClickHandler([](Button2& b) {
-		if(lokdef[controlClientThread.selectedAddrIndex].addr && lokdef[controlClientThread.selectedAddrIndex+1].addr) {
+		if(controlClientThread.lokdef[controlClientThread.selectedAddrIndex].addr && controlClientThread.lokdef[controlClientThread.selectedAddrIndex+1].addr) {
 			controlClientThread.selectedAddrIndex++;
       int fontHeight=17;
       
@@ -765,7 +756,7 @@ void GuiViewControlLocoSelectLoco::init() {
 	);
   // Select Loco
   btn1.setLongClickDetectedHandler([](Button2& b) {
-		if(lokdef[0].addr) { // only if we have locos in list
+		if(controlClientThread.lokdef.size()>0) { // only if we have locos in list
 			GuiView::startGuiView(new GuiViewControlLoco());
 		} else {
 			ERRORF("no locos");
@@ -874,20 +865,20 @@ void GuiViewControlLocoSelectLoco::loop() {
 		int n=0;
     // -20 damit wir die up down buttons nicht auch noch löschen
 		tft.setTextPadding(tft.width()-18-20);
-		while(lokdef[n].addr) {
+		while(controlClientThread.lokdef[n].addr) {
 			if(n==controlClientThread.selectedAddrIndex) {
 				tft.setTextColor(TFT_BLACK, TFT_GREEN);
 			} else {
 				tft.setTextColor(TFT_GREEN, TFT_BLACK);
 			}
-			int sumx=tft.drawString(String(" ") + lokdef[n].name+"", 18 , (n-this->firstLocoDisplayed) * tft.fontHeight() );
+			int sumx=tft.drawString(String(" ") + controlClientThread.lokdef[n].name+"", 18 , (n-this->firstLocoDisplayed) * tft.fontHeight() );
       // bug: sumx stimmt nicht ganz
       sumx-=1;
       // clear rest:
       // -20 damit wir die up down buttons nicht auch noch löschen
       // NOTICEF("[%d] draw loco sumx:%d", n, sumx);
       //tft.fillRect(18+sumx, (n-this->firstLocoDisplayed) * tft.fontHeight(), tft.width()-sumx-18-20, tft.fontHeight(), TFT_BLACK /* n%2 ? TFT_RED : TFT_CYAN */);
-      drawCachedImage(lokdef[n].imgname, 0, (n-this->firstLocoDisplayed) * tft.fontHeight() );
+      drawCachedImage(controlClientThread.lokdef[n].imgname, 0, (n-this->firstLocoDisplayed) * tft.fontHeight() );
 			n++;
 		}
     tft.setTextPadding(0);
@@ -1072,7 +1063,7 @@ void GuiViewControlLoco::init() {
   controlClientThread.query(cmd,[this](FBTCtlMessage &reply) {
     DEBUGF("GuiViewControlLoco::init() GETFUNCTIONS_REPLY");
     if(reply.isType("GETFUNCTIONS_REPLY")) {
-      initLokdefFunctions(lokdef, controlClientThread.selectedAddrIndex, reply);
+      controlClientThread.initLokdefFunctions(controlClientThread.selectedAddrIndex, reply);
     } else {
       ERRORF("invalid reply received");
       abort();
@@ -1099,7 +1090,7 @@ void GuiViewControlLoco::loop() {
         }
     }
 	if(controlClientThread.isRunning()) {
-	  if(lokdef==NULL) {
+	  if(controlClientThread.lokdef.size()==0) {
 	    ERRORF("no lokdef");
       abort();
 	  }
@@ -1137,22 +1128,20 @@ void GuiViewControlLoco::loop() {
 
           // Func:
           //DEBUGF("func for lok %d lokdef: %p <<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<", this->selectedAddrIndex, lokdef);
-          if(lokdef) {
-            String func;
-            int x_pos=0;
-            // func+=controlClientThread.getCurrLok().nFunc; func+=" ";
-            lokdef_t &currLok=controlClientThread.getCurrLok();
-            for(int i=0; i < currLok.nFunc; i++) {
-              if(currLok.func[i].name[0]) {
-                if(currLok.func[i].ison) {
-                  tft.setTextColor(TFT_BLACK, TFT_WHITE);
-                } else {
-                  tft.setTextColor(TFT_WHITE, TFT_BLACK);
-                }
-              
-                func=(char) toupper(currLok.func[i].name[0]);
-                x_pos+=tft.drawString(func, x_pos, tft.height() - tft.fontHeight()*2 )*2;
+          String func;
+          int x_pos=0;
+          // func+=controlClientThread.getCurrLok().nFunc; func+=" ";
+          lokdef_t &currLok=controlClientThread.getCurrLok();
+          for(int i=0; i < currLok.nFunc; i++) {
+            if(currLok.func[i].name[0]) {
+              if(currLok.func[i].ison) {
+                tft.setTextColor(TFT_BLACK, TFT_WHITE);
+              } else {
+                tft.setTextColor(TFT_WHITE, TFT_BLACK);
               }
+            
+              func=(char) toupper(currLok.func[i].name[0]);
+              x_pos+=tft.drawString(func, x_pos, tft.height() - tft.fontHeight()*2 )*2;
             }
           }
 
@@ -1175,8 +1164,8 @@ void GuiViewControlLoco::loop() {
                 width=0;
               }
 #ifdef HAVE_BLUETOOTH
-            } else if(controlClientThread.client == &btClient) {
-              if(controlClientThread.client->isConnected()) {
+            } else if(controlClientThread.protocol.client == &btClient) {
+              if(controlClientThread.protocol.client->isConnected()) {
                 tft.setTextColor(TFT_BLACK, TFT_BLUE);
               } else {
                 tft.setTextColor(TFT_BLACK, TFT_RED);
@@ -1503,7 +1492,7 @@ void GuiViewInfo::loop() {
       }
       if(controlClientThread.isRunning() ) {
         tft.println("connected");
-        tft.println(String(" to:") + controlClientThread.client->getRemoteAddr().c_str());
+        tft.println(String(" to:") + controlClientThread.protocol.client->getRemoteAddr().c_str());
       }
       tft.printf("freeHeap: %d (minfree: %d, maxalloc: %d)\n",
         ESP.getFreeHeap(), heap_caps_get_minimum_free_size(MALLOC_CAP_INTERNAL), ESP.getMaxAllocHeap());
@@ -1531,17 +1520,13 @@ void GuiViewInfo::loop() {
       );
     } else {
       tft.setTextColor(TFT_WHITE, TFT_BLACK);
-      if(lokdef) {
-        lokdef_t &currLok=controlClientThread.getCurrLok();
-        tft.println(String(currLok.name) + " functions");
-        tft.setTextColor(TFT_GREEN, TFT_BLACK);
-        for(int i=0; i < currLok.nFunc; i++) {
-          if(currLok.func[i].name) {
-            tft.println(utils::format("[%i] %s = %d", i, currLok.func[i].name, (currLok.func[i].ison) ? 1 :0 ).c_str() );
-          }
+      lokdef_t &currLok=controlClientThread.getCurrLok();
+      tft.println(String(currLok.name) + " functions");
+      tft.setTextColor(TFT_GREEN, TFT_BLACK);
+      for(int i=0; i < currLok.nFunc; i++) {
+        if(currLok.func[i].name) {
+          tft.println(utils::format("[%i] %s = %d", i, currLok.func[i].name, (currLok.func[i].ison) ? 1 :0 ).c_str() );
         }
-      } else {
-        tft.println("no lokdef");
       }
     }
     this->forceRefresh=false;
