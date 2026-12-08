@@ -1,0 +1,71 @@
+#ifndef CommProxy_H
+#define CommProxy_H
+
+#include <string>
+#include <map>
+#include <set>
+//#include <functional>
+#include "Thread.h"
+#include "ControlClientThread.h"
+
+class ProxyClientThread;
+struct lastStatus_t;
+
+class AvahiPollThread : public Thread {
+public:
+	AvahiPollThread();
+	~AvahiPollThread();
+	void run();
+	const char* which() { return "AvahiPollThread" ; };
+private:
+	std::string getLine();
+	FILE* pipeStream=NULL;
+	const char *pipePath="/run/user/1000/btserverregister_client";
+	char *buffer = NULL;
+};
+
+/**
+ * welche Loks (Hosts) sollen geproxied werden ("wanted") und welche ProxyClientThreads laufen gerade.
+ * Alles hinter einem Mutex. Die ProxyClientThreads sind autodelete: sie löschen sich selbst und melden das
+ * im Destruktor mit threadEnded() - dort wird bei Bedarf (host noch wanted) ein neuer Thread gestartet (= retry).
+ */
+class CommProxy {
+public:
+	CommProxy();
+	~CommProxy();
+	/// Commands an die angehängten Loks weiterleiten
+	FBTCtlMessage proxyMessage(FBTCtlMessage &cmd);
+	/// GETlOCOS von den geproxieten Loks:
+	void addGetLocos(FBTCtlMessage &reply);
+
+	void setLokStatus(FBTCtlMessage &reply);
+
+
+	/// '+host': host merken, Thread starten falls keiner läuft
+	void add(const std::string &host);
+	/// '-host': host vergessen, laufenden Thread beenden (kein Neustart mehr)
+	void remove(const std::string &host);
+	/// nur vom ~ProxyClientThread aufrufen: austragen, und neu starten wenn der host noch wanted ist
+	void threadEnded(ProxyClientThread *t);
+
+	/**
+	 * für jeden laufenden Thread aufrufen, dessen lokdef schon geladen ist (isInitialized()).
+	 * Der Lock wird die ganze Zeit gehalten: der Zeiger ist nur innerhalb von f gültig (nicht merken!)
+	 * und f darf keine ProxyRegistry Methode aufrufen (Deadlock).
+	 */
+	void forEachLocked(const std::function<void(ProxyClientThread *)> &f);
+
+private:
+	void startThread(const std::string &host, int attempt); // mutex muss gehalten werden
+	// mutex für running und wanted
+	Mutex mutex;
+	std::map<std::string, ProxyClientThread *> running;
+	std::set<std::string> wanted;
+	bool controlling_MULTY;
+	std::vector<int> proxiedAddr;
+	AvahiPollThread avahiPollThread;
+};
+
+extern CommProxy commProxy;
+
+#endif
