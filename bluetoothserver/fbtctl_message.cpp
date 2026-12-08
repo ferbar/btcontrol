@@ -243,6 +243,38 @@ const FBTCtlMessage &FBTCtlMessage::operator [](const std::string &s) const
 	return d->structVal.at(s);
 }
 
+bool FBTCtlMessage::hasKey(const std::string &s) const
+{
+	// DEBUGF("[%s]", s.c_str());
+	if(this->type < MessageLayout::STRUCT) throw std::runtime_error(utils::format("invalid type=%d (no struct) index [%s]",this->type, s.c_str()));
+	data_struct_t *d=static_cast<data_struct_t *>(&*data);
+	if(!d) {
+		throw std::runtime_error("operator[] const, structVal not initialized");
+	}
+	return d->structVal.count(s);
+}
+   
+std::vector<FBTCtlMessage>::iterator FBTCtlMessage::begin()
+{
+	if(this->type != MessageLayout::ARRAY) throw std::runtime_error(utils::format("invalid type=%d (no array)",this->type));
+	return (static_cast<data_array_t *>(&*data))->arrayVal.begin();
+}
+std::vector<FBTCtlMessage>::iterator FBTCtlMessage::end()
+{
+	if(this->type != MessageLayout::ARRAY) throw std::runtime_error(utils::format("invalid type=%d (no array)",this->type));
+	return (static_cast<data_array_t *>(&*data))->arrayVal.end();
+}
+void FBTCtlMessage::erase(std::vector<FBTCtlMessage>::iterator item)
+{
+	// DEBUGF("[%s]", s.c_str());
+	if(this->type != MessageLayout::ARRAY) throw std::runtime_error(utils::format("invalid type=%d (no array)",this->type));
+	data_array_t *a=static_cast<data_array_t *>(&*data);
+	if(!a) {
+		throw std::runtime_error("erase, arrayVal not initialized");
+	}
+	a->arrayVal.erase(item);
+}
+
 std::string FBTCtlMessage::getBinaryMessage(const MessageLayout *layout) const
 {
 	std::string ret;
@@ -291,7 +323,7 @@ std::string FBTCtlMessage::getBinaryMessage(const MessageLayout *layout) const
 					if(element->second.type == it->type) {
 						ret += element->second.getBinaryMessage(&*it);
 					} else {
-						throw std::runtime_error("invalid type (try dump before)");
+						throw std::runtime_error("getBinaryMessage: invalid type (try dump before)");
 					}
 				} else {
 					throw std::runtime_error(std::string("struct \"")+messageTypeName(this->type)+ " value \""+it->name+"\" - field not set");
@@ -305,8 +337,8 @@ std::string FBTCtlMessage::getBinaryMessage(const MessageLayout *layout) const
 
 void FBTCtlMessage::dump(int indent, const MessageLayout *layout) const
 {
-	
-	if(!layout) {
+	// layout brauch ma nur wenn ARRAY oder STRUCT
+	if(this->type >= MessageLayout::ARRAY && !layout) {
 		try {
 			layout=&getMessageLayout(this->type);
 		} catch(std::exception &e) {
@@ -319,8 +351,8 @@ void FBTCtlMessage::dump(int indent, const MessageLayout *layout) const
 		printf("dumpMessage\n");
 	}
 	INDENT();
-	printf(/* "seqnum: %d, */ "type:%d=%s size=%zu ", /* this->seqNum,*/ this->type,  messageTypeName(this->type).c_str(),
-		this->getSize() );
+	//printf(/* "seqnum: %d, */ "type:%d=%s size=%zuB ", /* this->seqNum,*/ this->type,  messageTypeName(this->type).c_str(), this->getSize() );
+	printf(/* "seqnum: %d, */ "type:%d=%s ", /* this->seqNum,*/ this->type,  messageTypeName(this->type).c_str());
 	switch(this->type) {
 		case MessageLayout::UNDEF: {
 			printf("undefined\n");
@@ -339,7 +371,7 @@ void FBTCtlMessage::dump(int indent, const MessageLayout *layout) const
 			data_array_t &d=static_cast<data_array_t &>(*data);
 			// INDENT(); 
 			// printf("(ARRAY)\n");
-			printf("\n");
+			printf(" size=%zu\n", d.arrayVal.size());
 			for(size_t i=0; i < d.arrayVal.size(); i++) {
 				INDENT();
 				printf("[%zu]:\n",i);

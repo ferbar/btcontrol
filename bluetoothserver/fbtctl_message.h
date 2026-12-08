@@ -69,6 +69,11 @@ public:
 	FBTCtlMessage &operator [](const std::string &s);
 	const FBTCtlMessage &operator [](int i) const;
 	const FBTCtlMessage &operator [](const std::string &s) const;
+	bool hasKey(const std::string &s) const;
+	// für typ=array, 
+	std::vector<FBTCtlMessage>::iterator begin();
+	std::vector<FBTCtlMessage>::iterator end();
+	void erase(std::vector<FBTCtlMessage>::iterator item);
 
 	void readMessage(InputReader &in, const MessageLayout *layout=NULL);
 
