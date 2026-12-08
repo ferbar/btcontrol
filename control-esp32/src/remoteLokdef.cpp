@@ -1,6 +1,7 @@
 #include <string.h>
 #include <strings.h>
 #include <assert.h>
+#include <vector>
 #include "lokdef.h"
 #include "fbtctl_message.h"
 #include "utils.h"
@@ -10,13 +11,14 @@
 bool refreshLokdef=false;
 
 # warning da fehlt ein lock
-void initLokdef(const FBTCtlMessage &reply)
+std::vector<lokdef_t> initLokdef(const FBTCtlMessage &reply)
 {
 	DEBUGF("initLokdef");
 	PRINT_FREE_HEAP("initLokdef");
 	std::vector<lokdef_t> tmplokdef;
 	int nLocos=reply["info"].getArraySize();
-	DEBUGF("initLokdef n=%d+1, need: %dB", nLocos, sizeof(lokdef_t) * (nLocos+1));
+	DEBUGF("initLokdef n=%d+1, need: %zdBytes", nLocos, sizeof(lokdef_t) * (nLocos+1));
+	tmplokdef.resize(nLocos);
 	/*
 	if(!tmplokdef) {
 		ERRORF("failed to allocate lokdef (%dB)", sizeof(lokdef_t) * (nLocos+1));
