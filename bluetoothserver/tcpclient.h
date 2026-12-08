@@ -6,8 +6,10 @@
 
 class TCPClient : public ClientStream {
 public:
+	TCPClient(const char *host, int port);
 	TCPClient(int so);
 	virtual ~TCPClient();
+	virtual void connect(const char *hostr, int port);
 	virtual void close();
 	virtual void readSelect(int timeout);
 	virtual void prepareMessage();

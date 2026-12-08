@@ -35,6 +35,9 @@
 #include <netinet/tcp.h>
 #include <unistd.h>
 
+// für gethostbyname
+#include <netdb.h>
+
 // für getpeername
 #include <arpa/inet.h>
 
@@ -48,7 +51,12 @@
 #define TAG "TCPClient"
 
 TCPClient::TCPClient(int so) : so(so) {
-	NOTICEF("TCPClient::TCPClient so: %d, remote addr: %s", this->so, this->getRemoteAddr().c_str());
+	NOTICEF("TCPClient::TCPClient(so: %d), remote addr: %s", this->so, this->getRemoteAddr().c_str());
+}
+
+TCPClient::TCPClient(const char *host, int port) : so(0) {
+	NOTICEF("TCPClient::TCPClient(%s, %d)", host, port);
+	this->connect(host, port);
 }
 
 void TCPClient::prepareMessage()
@@ -91,6 +99,26 @@ TCPClient::~TCPClient()
 {
 	ERRORF("TCPClient::~TCPClient so:%d",this->so);
 	this->close();
+}
+
+void TCPClient::connect(const char *host, int port)
+{
+	DEBUGF("TCPClient::connect(%s:%d)", host, port);
+	struct hostent *ServerHost;
+	struct sockaddr_in socketAddr;
+	bzero(&socketAddr,sizeof(socketAddr));
+
+	ServerHost=gethostbyname(host);
+	socketAddr.sin_family=ServerHost->h_addrtype;
+	memcpy(&socketAddr.sin_addr,ServerHost->h_addr_list[0],sizeof(socketAddr.sin_addr)); 
+	socketAddr.sin_port= htons(port);
+	if ((so = socket(AF_INET, SOCK_STREAM, 0 )) == -1) {
+		perror("socket()");
+		throw std::runtime_error(utils::format("error creating socket (%s)", strerror(errno)));
+	}
+	if ( ::connect(so,  (struct sockaddr *)&socketAddr, sizeof(socketAddr))<0  ) {
+		throw std::runtime_error(utils::format("Daemon srcpd not found on host %s on port %d.", host, port));
+	}
 }
 
 void TCPClient::close() {
