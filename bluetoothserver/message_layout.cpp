@@ -26,6 +26,8 @@
 #include "fbtctl_message.h"
 #include "utils.h"
 
+#define TAG "message_layout"
+
 MessageLayouts messageLayouts;
 
 /**
@@ -35,7 +37,7 @@ const MessageLayout& getMessageLayout(MessageLayout::DataType type, std::string 
 {
 	assert(messageLayouts.isLoaded());
 	if(type <= MessageLayout::STRUCT) {
-		ERRORF("getMessageLayout: non-struct (%d)\n", type);
+		ERRORF("getMessageLayout: non-struct (%d)", type);
 		throw std::runtime_error("invalid type");
 	}
 
