@@ -85,7 +85,7 @@ SRCP::SRCP()
 
 	memset(servermsg,0,SERVMSGLEN);
 	read(so,servermsg,SERVMSGLEN-1);
-	DEBUGF("\nconnected to: %s", servermsg);
+	NOTICEF("connected to: %s", servermsg);
 	SRCPReplyPtr reply;
 	reply=this->sendMessage("SET PROTOCOL SRCP 0.8");
 	if(reply->type != SRCPReply::OK) {
