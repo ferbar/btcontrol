@@ -2,7 +2,7 @@
 .PHONY: tags clean help
 
 SHELL:=/bin/bash
-CFLAGS=-g -O0 -Wall -Wformat -DSERVER
+CFLAGS=-g -O0 -Wall -Wformat -DSERVER -DDEBUG_MUTEX -DLOG_FILENAME
 CFLAGS_DEP=-MMD -MF $(dir $@).$(notdir $(basename $@)).d
 
 # clock_gettime will -lrt
@@ -147,7 +147,7 @@ Makefile.config:
 	@echo "CFLAGS+=-DHAVE_EXECINFO" >> Makefile.config
 
 # Makefile.config brauch ma damit build abbricht wenn Makefile.config nicht angelegt werden kann
-btserver: Makefile.config fbtctl_message.o BTcommClient.o message_layout.o server.o tcpclient.o clientthread.o lokdef.o main.o srcp.o utils.o ParseExpr.o Thread.o USBPlatine.o
+btserver: Makefile.config fbtctl_message.o BTcommClient.o message_layout.o server.o tcpclient.o clientthread.o lokdef.o main.o srcp.o utils.o ParseExpr.o Thread.o USBPlatine.o CommProxy.o ControlClientThread.o remoteLokdef.o
 	${CPP} $(filter %.o, $+) ${LDFLAGS} -o btserver
 
 digispark_test: USBDigispark.cpp utils.o
