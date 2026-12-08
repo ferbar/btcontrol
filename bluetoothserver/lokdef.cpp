@@ -43,6 +43,7 @@ std::vector<lokdef_t> lokdef;
 int getAddrIndex(const std::vector<lokdef_t> &lokdef, int addr)
 {
 	int i=0;
+	//for(const auto& lok : lokdef) {
 	while(lokdef[i].addr) {
 		if(lokdef[i].addr==addr) {
 			return i;
