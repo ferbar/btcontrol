@@ -286,7 +286,7 @@ int main(int argc, char *argv[])
 		ERRORF("exception %s",e.what());
 	}
 
-	if( ! readLokdef() ) {
+	if( ! readLokdef(lokdef) ) {
 		exit(1);
 	}
 	if(cfg_dump) {
