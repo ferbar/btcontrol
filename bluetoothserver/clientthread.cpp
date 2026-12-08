@@ -31,6 +31,7 @@
 #include "Hardware.h"
 #include <stdexcept>
 #include "config.h"
+#include "CommProxy.h"
 
 #include <errno.h>
 
@@ -39,6 +40,8 @@
 #endif
 
 #include "utils.h"
+
+#include "CommProxy.h"
 
 #define TAG "clientthread"
 
@@ -51,6 +54,8 @@ void ClientThread::setLokStatus(FBTCtlMessage &reply, lastStatus_t *lastStatus)
 	int i=0;
 	reply["info"]=FBTCtlMessage(MessageLayout::ARRAY); // feld anlegen damits immer da ist
 	while(lokdef[i].addr) {
+	#warning: auf std:: iterator loop umbaun
+	//for(const auto& lok : lokdef) {
 		int func=0;
 		for(int j=0; j < lokdef[i].nFunc; j++) {
 			if(lokdef[i].func[j].ison)
@@ -74,6 +79,7 @@ void ClientThread::setLokStatus(FBTCtlMessage &reply, lastStatus_t *lastStatus)
 		}
 		i++;
 	}
+	commProxy.setLokStatus(reply);
 }
 
 void ClientThread::sendStatusReply(lastStatus_t *lastStatus)
@@ -157,6 +163,7 @@ continue;
 		} else {
 			DEBUGF("/%d: msg %d=%s", this->protocol->msgNum, cmd.getType(), messageTypeName(cmd.getType()).c_str());
 		}
+		FBTCtlMessage proxyRet=commProxy.proxyMessage(cmd);
 		/*
 		int nr=0; // für die conrad platine
 		int size;
@@ -173,7 +180,7 @@ continue;
 		sscanf(buffer,"%d %s %s %s",&nr,&cmd, &param1, &param2);
 		DEBUGF("%d:<- %s p1=%s p2=%s\n",startupdata->clientID,cmd,param1,param2);
 		*/
-		if(true) {
+		if(proxyRet.getType() == MessageLayout::UNDEF) {
 			if(cmd.isType("PING")) {
 				sendStatusReply(lastStatus);
 			} else if(cmd.isType("ACC")) {
@@ -319,6 +326,7 @@ continue;
 					reply["info"][i]["functions"]=func;
 					i++;
 				}
+				commProxy.addGetLocos(reply);
 				// reply.dump();
 				this->protocol->sendMessage(reply);
 			} else if(cmd.isType("GETFUNCTIONS")) {
@@ -398,6 +406,7 @@ continue;
 			} else {
 				ERRORF("/%d:----------------- invalid/unimplemented command (%d,%s)------------------------",
 					this->protocol->msgNum, cmd.getType(), messageTypeName(cmd.getType()).c_str());
+				cmd.dump();
 			/*
 			if(memcmp(cmd,"invalid_key",10)==0) {
 				DEBUGF("%d:invalid key ! param1: %s\n",startupdata->clientID,param1);
@@ -436,7 +445,9 @@ continue;
 				*/
 			}
 		} else {
-			ERRORF(":no command?????");
+			NOTICEF("message already processed by proxy, sending reply");
+			proxyRet.dump();
+			this->protocol->sendMessage(proxyRet);
 		}
 
 		/*
