@@ -45,34 +45,36 @@ public:
 	void unlock();
 	/// @return true if lock is successful
 	bool tryLock();
+	bool isLocked();
 private:
 	pthread_mutex_t m;
 #ifdef DEBUG_MUTEX
-	pthread_t lockedby;
+	int lockedby;
 #endif
 friend class Condition;
-};
-
-class Lock {
-public:
-	explicit Lock(Mutex &m) : m(m) { m.lock(); } ;
-	~Lock() { if(this->needunlock) m.unlock(); } ;
-	void unlock() {this->needunlock=false; m.unlock(); };
-private:
-	Mutex &m;
-	bool needunlock=true;
 };
 
 class Condition {
 public:
 	Condition();
-	void wait();
-	/// true=signal, false=timeout
+	/// true=signal, false=timeout vorher ein Lock lock(cond) machen!
 	bool timeoutWait(int timeout);
 	void signal();
 private:
 	Mutex mutex;
 	pthread_cond_t cond; // ESP32 bug - geht nicht: = PTHREAD_COND_INITIALIZER;
+friend class Lock;
+};
+
+class Lock {
+public:
+	explicit Lock(Mutex &m) : m(m) { m.lock(); } ;
+	explicit Lock(Condition &c) : m(c.mutex) { m.lock(); };
+	~Lock() { if(this->needunlock) m.unlock(); } ;
+	void unlock() {this->needunlock=false; m.unlock(); };
+private:
+	Mutex &m;
+	bool needunlock=true;
 };
 
 /**

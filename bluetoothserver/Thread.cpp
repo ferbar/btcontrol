@@ -9,8 +9,10 @@
 #include <cxxabi.h>
 #include <string.h>
 #include <assert.h>
-#include "utils.h"
 #include "Thread.h"
+
+#define NODEBUG
+#include "utils.h"
 
 #if defined ESP32
 #include <freertos/FreeRTOS.h>
@@ -220,6 +222,15 @@ bool Mutex::tryLock() {
 	throw std::runtime_error("error Mutex::trylock()");
 }
 
+bool Mutex::isLocked() {
+	if(this->tryLock()) {
+		this->unlock();
+		return false; // war nicht gelockt
+	} else {
+		return true; // war schon gelockt
+	}
+}
+
 void ThreadSpecific_Descructor(void *ptr) {
 }
 
@@ -247,19 +258,18 @@ Condition::Condition() {
 	pthread_cond_init(&this->cond, NULL);
 }
 
-void Condition::wait() {
-	Lock lock(this->mutex);
-}
-
 /**
+ * warte auf einen Timeout oder Signal
+ * this->mutex muss gelocked sein!!
  * @param timeout
  *     timeout in seconds
  * rc
  * true=signal, false=timeout
  */
 bool Condition::timeoutWait(int timeout) {
-	Lock lock(this->mutex);
-
+#ifdef DEBUG_MUTEX
+	assert(this->mutex.lockedby == Thread::self());
+#endif
 	struct timespec ts;
 	clock_gettime(CLOCK_REALTIME, &ts);
 	ts.tv_sec += timeout;
@@ -275,7 +285,9 @@ bool Condition::timeoutWait(int timeout) {
 }
 
 void Condition::signal() {
-	Lock lock(this->mutex);
+#ifdef DEBUG_MUTEX
+	assert(this->mutex.lockedby == Thread::self());
+#endif
 	const int signal_rv = pthread_cond_signal(&(this->cond));
     if (signal_rv) {
 		throw std::runtime_error(utils::format("Condition::signal() error %s", strerror(signal_rv)));
