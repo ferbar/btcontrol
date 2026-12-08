@@ -4,6 +4,7 @@
 #include "Thread.h"
 #include "BTcommClient.h"
 #include "lokdef.h"
+#include <utility>
 
 // c++11 muss das schon können
 typedef std::function<void(FBTCtlMessage &)> CallbackCmdFunction;
@@ -11,7 +12,7 @@ typedef std::function<void(FBTCtlMessage &)> CallbackCmdFunction;
 
 class ControlClientThreadQueueElement {
 public:
-	ControlClientThreadQueueElement(FBTCtlMessage &cmd, CallbackCmdFunction &callback) : cmd(cmd), callback(callback) {};
+	ControlClientThreadQueueElement(FBTCtlMessage cmd, CallbackCmdFunction callback) : cmd(std::move(cmd)), callback(std::move(callback)) {};
 	FBTCtlMessage cmd;
 	CallbackCmdFunction callback;
 };
@@ -23,6 +24,7 @@ public:
 	virtual void run();
 	// send command, exec callback wenn command received
 	void query(FBTCtlMessage cmd, CallbackCmdFunction callback);
+	FBTCtlMessage queryWaitReply(FBTCtlMessage cmd, int timeout);
 	// get ping stats
 	int getQueueLength();
 	void sendPing();
@@ -53,6 +55,7 @@ public:
 	void initLokdef(const FBTCtlMessage &reply);
 	void initLokdefFunctions(int loknum, const FBTCtlMessage &reply);
 	std::vector<lokdef_t> lokdef;
+	int getAddrIndex(int addr) { return ::getAddrIndex(lokdef, addr); };
 
 private:
 	bool waitForItemInQueueTimeout();

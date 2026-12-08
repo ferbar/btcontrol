@@ -13,7 +13,7 @@
 #define MAX_QUEUE_LENGTH 5
 #define CLIENT_TIMEOUT 10
 
-ControlClientThread::ControlClientThread(bool autodelete) : protocol(CLIENT_TIMEOUT), Thread(autodelete)
+ControlClientThread::ControlClientThread(bool autodelete) : Thread(autodelete), protocol(CLIENT_TIMEOUT)
 {
 }
 
@@ -42,10 +42,12 @@ void ControlClientThread::sendPing()
 
 void ControlClientThread::sendFunc(int funcNr, bool enable)
 {
+  Lock lock(this->condition);
   if(this->getQueueLength() > MAX_QUEUE_LENGTH) {
     ERRORF("sendDir: queue full!");
     return;
   }
+  lock.unlock();
   DEBUGF("ControlClientThread::sendFunc funcNr:%d, enable:%d", funcNr, enable);
   FBTCtlMessage cmd(messageTypeID("SETFUNC"));
   cmd["addr"]=lokdef[this->selectedAddrIndex].addr;
@@ -63,10 +65,12 @@ void ControlClientThread::sendStop()
 
 void ControlClientThread::sendDir(bool forward)
 {
+  Lock lock(this->condition);
   if(this->getQueueLength() > MAX_QUEUE_LENGTH) {
     ERRORF("sendDir: queue full!");
     return;
   }
+  lock.unlock();
   FBTCtlMessage cmd(messageTypeID("DIR"));
   cmd["addr"]=this->getCurrLok().addr;
   cmd["dir"]= forward ? 1 : -1;
@@ -96,16 +100,18 @@ void ControlClientThread::run()
 
 			CallbackCmdFunction callback=NULL;
 			// wait until item in queue or 2s
-			this->waitForItemInQueueTimeout();
+			Lock lock(this->condition);
+			this->waitForItemInQueueTimeout(); //macht unlock vom Mutex, wenns endet isses wieder gelockt
 			long timeStart=millis();
 			if(this->getQueueLength() == 0) {
+				lock.unlock();
 				this->sendPing();
 			} else {
-#warning todo: lock
-				ControlClientThreadQueueElement item=this->cmdQueue.front();
+				ControlClientThreadQueueElement item=std::move(this->cmdQueue.front());
 				this->cmdQueue.pop();
 				DEBUGF("/%d: sending command %s with callback (queue length: %d)", this->protocol.msgNum, messageTypeName(item.cmd.getType()).c_str(), this->getQueueLength());
-				callback=item.callback;
+				lock.unlock();
+				callback=std::move(item.callback);
 				this->protocol.sendMessage(item.cmd);
 			}
 			FBTCtlMessage reply=this->protocol.readMessage();
@@ -122,6 +128,7 @@ void ControlClientThread::run()
 				DEBUGF("/%d: calling query callback for message type %s", this->protocol.msgNum, messageTypeName(reply.getType()).c_str());
 				callback(reply);
 			}
+			reply.dump();
 			if(reply.isType("STATUS_REPLY")) {
 				int an=reply["info"].getArraySize();
 				for(int i=0; i < an; i++) {
@@ -129,15 +136,15 @@ void ControlClientThread::run()
 					int speed=reply["info"][i]["speed"].getIntVal();
 					int functions=reply["info"][i]["functions"].getIntVal();
 					// AvailLocosListItem item=(AvailLocosListItem)ControlAction.availLocos.get(Integer.valueOf(addr));
-					DEBUGF("/%d: changed addr %i, speed: %d, functions: %0x  lokdef:%p##################", this->protocol.msgNum, addr, speed, functions, lokdef);
-					int addr_index=getAddrIndex(addr);
+					DEBUGF("/%d: changed addr %i, speed: %d, functions: %#0x  lokdef:%p ##################", this->protocol.msgNum, addr, speed, functions, (void *) &this->lokdef[0] );
+					int addr_index=this->getAddrIndex(addr);
 					if(addr_index >=0) {
 						// DEBUGF("           index=%d", addr_index);
-						lokdef[addr_index].currspeed=abs(speed);
-						lokdef[addr_index].currdir= (speed >= 0) ? 1 : -1;
+						this->lokdef[addr_index].currspeed=abs(speed);
+						this->lokdef[addr_index].currdir= (speed >= 0) ? 1 : -1;
 						for(int i=0; i < MAX_NFUNC; i++) {
 							// DEBUGF("       [%d] = %d", i, ( (1 << i) & functions )  ? true : false);
-							lokdef[addr_index].func[i].ison=( (1 << i) & functions )  ? true : false;
+							this->lokdef[addr_index].func[i].ison=( (1 << i) & functions )  ? true : false;
 						}
 					// changedAddrIndex[addr_index]=true;
 					}
@@ -162,15 +169,42 @@ void ControlClientThread::run()
 
 void ControlClientThread::query(FBTCtlMessage cmd, CallbackCmdFunction callback)
 {
-	this->cmdQueue.push(ControlClientThreadQueueElement(cmd, callback));
+	Lock lock(this->condition);
+	this->cmdQueue.push(ControlClientThreadQueueElement(std::move(cmd), std::move(callback)));
 	this->condition.signal();
 }
 
+FBTCtlMessage ControlClientThread::queryWaitReply(FBTCtlMessage cmd, int timeout)
+{
+	Lock lock(this->condition);
+	struct Pending {
+		Condition cond;
+		FBTCtlMessage reply;
+	};
+	auto p = std::make_shared<Pending>();
+	this->cmdQueue.push(ControlClientThreadQueueElement(std::move(cmd), [p](FBTCtlMessage &reply){
+		Lock replyLock(p->cond);
+		p->reply=reply;
+		p->cond.signal();
+	}));
+	this->condition.signal();
+	lock.unlock();
+	Lock replyLock(p->cond);
+	while(p->reply.getType() == MessageLayout::UNDEF) { // nicht initialisiert
+		if(!p->cond.timeoutWait(timeout)) { // timeout -> exception, timeoutWait kann auch mit rc=0 beenden wenn ein externes signal wo daher kommt
+			throw std::runtime_error("error waiting for reply");
+		}
+	}
+	return std::move(p->reply);
+}
+
+// umbedingt vorher ein lock machen!!!
 int ControlClientThread::getQueueLength()
 {
 	return this->cmdQueue.size();
 }
 
+// umbedingt vorher ein lock machen!!!
 bool ControlClientThread::waitForItemInQueueTimeout()
 {
 	//DEBUGF("ControlClientThread::waitForItemInQueueTimeout()");
