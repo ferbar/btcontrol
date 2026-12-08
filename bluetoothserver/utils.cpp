@@ -415,10 +415,9 @@ void utils::Log::init(bool softAP) {
 #endif
 }
 
-void utils::Log::printf(int level, const char *file, int line, const char *fmt, ...) {
+void utils::Log::printf(int level, const char *fmt, ...) {
 #ifdef ESP_PLATFORM
 	// Serial.printf("%d: ", utils::getThreadClientID());
-	Serial.printf("%s:%d ", file, line);
 	va_list args;
 	va_start(args, fmt);
 	char *data=NULL;

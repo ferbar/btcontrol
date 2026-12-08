@@ -114,8 +114,8 @@ namespace utils
 
 	class Log {
 	public:
-		void printf(int level, const char *file, int line, const char *fmt, ...)
-			__attribute__ ((format (printf, 5, 6)));
+		void printf(int level, const char *fmt, ...)
+			__attribute__ ((format (printf, 3, 4)));
 		static const int LEVEL_DEBUG=1;
 		static const int LEVEL_NOTICE=2;
 		static const int LEVEL_ERROR=3;
@@ -138,6 +138,12 @@ namespace utils
   #endif
   #define NOTICEF(fmt, ...) utils::log.printf(utils::Log::LEVEL_NOTICE, __FILE__, __LINE__, TAG LOG_SEP ANSI_YELLOW fmt ANSI_DEFAULT NEWLINE, ##__VA_ARGS__ )
   #define ERRORF(fmt, ...) utils::log.printf(utils::Log::LEVEL_ERROR, __FILE__, __LINE__, TAG LOG_SEP ANSI_RED2 fmt ANSI_DEFAULT NEWLINE, ##__VA_ARGS__ )
+#elif LOG_FILENAME
+  #ifndef NODEBUG
+    #define DEBUGF(fmt, ...) utils::log.printf(utils::Log::LEVEL_DEBUG, "%s:%.3d " ANSI_GREEN1 fmt ANSI_DEFAULT NEWLINE, __FILE__, __LINE__, ##__VA_ARGS__ )
+  #endif
+  #define NOTICEF(fmt, ...) utils::log.printf(utils::Log::LEVEL_NOTICE, "%s:%.3d " ANSI_YELLOW fmt ANSI_DEFAULT NEWLINE, __FILE__, __LINE__, ##__VA_ARGS__ )
+  #define ERRORF(fmt, ...) utils::log.printf(utils::Log::LEVEL_ERROR, "%s:%.3d " ANSI_RED2 fmt ANSI_DEFAULT NEWLINE, __FILE__, __LINE__, ##__VA_ARGS__ )
 #else
   #ifndef NODEBUG
     #define DEBUGF(fmt, ...) utils::log.printf(utils::Log::LEVEL_DEBUG, __FILE__, __LINE__, ANSI_GREEN1 fmt ANSI_DEFAULT NEWLINE, ##__VA_ARGS__ )
