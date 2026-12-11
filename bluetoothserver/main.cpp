@@ -63,6 +63,7 @@
 
 #include "utils.h"
 
+#include "CommProxy.h"
 
 #include "qrcode.h"
 
@@ -174,11 +175,12 @@ int main(int argc, char *argv[])
 			{"debug", 0, NULL, 'd'},
 			{"dump", 0, NULL, 'u'},
 			{"version", 0, NULL, 'v'},
-			{"server", 1, NULL, 's'},
+			{"srcpd-server", 1, NULL, 's'},
 			{"port", 1, NULL, 'p'},
+			{"proxy", 0, NULL, 'r'},
 			{0, 0, 0, 0}
 		};
-		c = getopt_long(argc, argv, "hduvs:p:x", long_options, &option_index);
+		c = getopt_long(argc, argv, "hduvs:p:r", long_options, &option_index);
 		if (c == -1)
 			break;
 
@@ -232,6 +234,9 @@ int main(int argc, char *argv[])
 					exit(255);
 				}
 				break;
+			case 'r':
+				commProxy.enable();
+				break;
 			default:
 				case 'h':
 				printf("btserver\n"
@@ -241,9 +246,10 @@ int main(int argc, char *argv[])
 					"	[-u|--dump]\tdump protocol.dat, lokdef.csv\n"
 					"	[-s|--server SERVER:PORT]\tSRCP server to connect to, default localhost:4303\n"
 					"	[-p|--port PORT]\tbtcontrol port, default 3030\n"
+					"	[-r|--proxy]\tenable proxy\n"
 					"\n"
 					"connects to Velleman k8055 USB board (PWM) or SRCP server (DCC)\n");
-				exit(0);
+				exit(1);
 		}
 	}
 

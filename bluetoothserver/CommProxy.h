@@ -4,7 +4,6 @@
 #include <string>
 #include <map>
 #include <set>
-//#include <functional>
 #include "Thread.h"
 #include "ControlClientThread.h"
 
@@ -33,6 +32,8 @@ class CommProxy {
 public:
 	CommProxy();
 	~CommProxy();
+	void enable();
+
 	/// Commands an die angehängten Loks weiterleiten
 	FBTCtlMessage proxyMessage(FBTCtlMessage &cmd);
 	/// GETlOCOS von den geproxieten Loks:
@@ -65,6 +66,8 @@ private:
 	int leadAddr;
 	std::vector<int> proxiedAddr;
 	AvahiPollThread avahiPollThread;
+
+	bool enabled=false;
 };
 
 extern CommProxy commProxy;

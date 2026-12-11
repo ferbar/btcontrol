@@ -72,6 +72,10 @@ private:
 };
 
 CommProxy::CommProxy() {
+}
+
+void CommProxy::enable() {
+	this->enabled = true;
 	avahiPollThread.start();
 }
 
@@ -80,7 +84,9 @@ CommProxy::~CommProxy() {
 	Lock lock(this->mutex); // warten bis *this nimma benötigt wird
 	this->wanted.clear();
 	// cleanup: eigentlich isses unnedich aber fürs valgrind ....
-	avahiPollThread.cancel(true);
+	if(avahiPollThread.isRunning()) {
+		avahiPollThread.cancel(true);
+	}
 	bool sentCancel=false;
 	for(auto item : this->running) {
 		ProxyClientThread *t=item.second;
@@ -103,6 +109,9 @@ CommProxy::~CommProxy() {
  */
 FBTCtlMessage CommProxy::proxyMessage(FBTCtlMessage &cmd)
 {
+	if(!this->enabled) {
+		return FBTCtlMessage();
+	}
 	// einzelne lok ACC BREAK STOP DIR GETLOCOS GETFUNCTIONS POM POMBIT 
 	DEBUGF("CommProxy::proxyMessage");
 	cmd.dump();
@@ -176,6 +185,9 @@ FBTCtlMessage CommProxy::proxyMessage(FBTCtlMessage &cmd)
  */
 void CommProxy::addGetLocos(FBTCtlMessage &reply)
 {
+	if(!this->enabled) {
+		return;
+	}
 	int i=reply["info"].getArraySize();
 	this->forEachLocked([&i,&reply](ProxyClientThread *t) {
 		int j=0;
@@ -229,6 +241,10 @@ void setLokStatus1(FBTCtlMessage &reply, int addPosition, int addr, const std::v
 
 void CommProxy::setLokStatus(FBTCtlMessage &reply)
 {
+	if(!this->enabled) {
+		return;
+	}
+
 	int n=reply["info"].getArraySize();
 
 	// wenn xxx_MULTI gesendet wird dann antworten wir mit der geschwindigkeit von der lokalen lok
@@ -260,8 +276,11 @@ AvahiPollThread::~AvahiPollThread()
 {
 	DEBUGF("AvahiPollThread::~AvahiPollThread()");
 	free(buffer);
-    fclose(pipeStream);
-    unlink(pipePath);
+	if(pipeStream) {
+	    fclose(pipeStream);
+    	unlink(pipePath);
+		pipeStream=NULL;
+	}
 }
 
 // drauf warten dass sich im avahi neue _btcontrol._tcp loks auftauchen
