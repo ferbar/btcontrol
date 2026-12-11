@@ -24,6 +24,7 @@ public:
 	virtual void run();
 	// send command, exec callback wenn command received
 	void query(FBTCtlMessage cmd, CallbackCmdFunction callback);
+	void query(FBTCtlMessage cmd) { this->query(cmd, [](FBTCtlMessage &reply){}); };
 	FBTCtlMessage queryWaitReply(FBTCtlMessage cmd, int timeout);
 	// get ping stats
 	int getQueueLength();

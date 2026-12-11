@@ -184,7 +184,7 @@ FBTCtlMessage ControlClientThread::queryWaitReply(FBTCtlMessage cmd, int timeout
 	auto p = std::make_shared<Pending>();
 	this->cmdQueue.push(ControlClientThreadQueueElement(std::move(cmd), [p](FBTCtlMessage &reply){
 		Lock replyLock(p->cond);
-		p->reply=reply;
+		p->reply=reply; // im queue verarbeiten wird reply noch verwendet, daher kein std::move
 		p->cond.signal();
 	}));
 	this->condition.signal();
