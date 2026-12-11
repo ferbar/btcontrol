@@ -312,11 +312,11 @@ void appendQuoted(std::string &out, const std::string &s)
  * schreibt die felder von layout (message oder array-element) als "name":wert,...
  * msg ist ein struct (message oder array element)
  */
-void appendFields(std::string &out, FBTCtlMessage &msg, const std::vector<MessageLayout> &children,
+void appendFields(std::string &out, const FBTCtlMessage &msg, const std::vector<MessageLayout> &children,
 	const std::string &messageName, const std::string &path, bool &first)
 {
 	for(std::vector<MessageLayout>::const_iterator it=children.begin(); it != children.end(); ++it) {
-		FBTCtlMessage &value=msg[it->name];
+		const FBTCtlMessage &value=msg[it->name];
 		if(value.getType() != it->type) {
 			// UNDEF = nie gesetzt
 			fail(path + "." + it->name + ": " + (value.getType() == MessageLayout::UNDEF ? "field not set" : "invalid type"));
@@ -404,9 +404,9 @@ void fillStruct(FBTCtlMessage &dst, const std::vector<MessageLayout> &children, 
 				for(size_t i=0; i < v->items.size(); i++) {
 					FBTCtlMessage element(MessageLayout::STRUCT);
 					fillStruct(element, it->childLayouts, v->items[i], messageName, fpath + "[" + std::to_string(i) + "]", false);
-					array[(int) i]=element;
+					array[(int) i]=std::move(element);
 				}
-				dst[it->name]=array;
+				dst[it->name]=std::move(array);
 				break; }
 			default:
 				fail(fpath + ": unsupported layout type");
@@ -426,13 +426,12 @@ bool isBinaryField(const std::string &messageName, const std::string &fieldName)
 
 std::string toJson(const FBTCtlMessage &msg)
 {
-	FBTCtlMessage m=msg; // die getter sind nicht const, kopie teilt sich die daten
 	std::string name;
-	const MessageLayout &layout=getMessageLayout(m.getType(), &name);
+	const MessageLayout &layout=getMessageLayout(msg.getType(), &name);
 	std::string out="{\"type\":";
 	appendQuoted(out, name);
 	bool first=false; // "type" steht schon drin
-	appendFields(out, m, layout.childLayouts, name, name, first);
+	appendFields(out, msg, layout.childLayouts, name, name, first);
 	out+='}';
 	return out;
 }
