@@ -46,6 +46,8 @@ public:
 
 /**
  * zum zusammenbaun/auslesen einer message
+ * FBTCtlMessage neu(alt) !!!!!!!!!!!!!! dupliziert die daten nicht !!!!!!!!!!!! -> smartpointer auf die alten daten -> alt geändert -> neu mitgeändert
+ * braucht man eine echte kopie dann deepCopy(alt) verwenden!!!!
  */
 class FBTCtlMessage {
 public:
@@ -57,7 +59,10 @@ public:
 	FBTCtlMessage(MessageLayout::DataType type);
 
 	FBTCtlMessage();
-	// sollt alles kopierbar sein ... FBTCtlMessage(const FBTCtlMessage&msg);
+	// sollt alles kopierbar sein ... FBTCtlMessage(const FBTCtlMessage&msg); <<< das macht nur eine referent auf den shared ptr
+	// deepCopy kopiert alle daten
+	FBTCtlMessage deepCopy() const;
+
 
 	MessageLayout::DataType getType() const { return this->type; } ;
 

@@ -87,7 +87,7 @@ void FBTCtlMessage::readMessage(InputReader &in, const MessageLayout *layout)
 	for(it=layout->childLayouts.begin(); it != layout->childLayouts.end(); ++it) {
 		MessageLayout::DataType type=(MessageLayout::DataType)in.getByte();
 		if(type != it->type) {
-			ERRORF("unexpected type! %d, %d (%s)\n",type, it->type, messageTypeName(it->type).c_str());
+			ERRORF("unexpected type! %d, expected: %d (%s)",type, it->type, messageTypeName(it->type).c_str());
 			throw std::runtime_error("unexpected DataType");
 		}
 		switch(it->type){
@@ -106,10 +106,10 @@ void FBTCtlMessage::readMessage(InputReader &in, const MessageLayout *layout)
 				for(int i=0; i < n; i++) {
 					FBTCtlMessage tmp;
 					tmp.readMessage(in,&*it);
-					tmparray[i]=tmp;
+					tmparray[i]=std::move(tmp);
 					// PRINT_FREE_HEAP("readmessage");
 				}
-				this->operator[](it->name) = tmparray;
+				this->operator[](it->name) = std::move(tmparray);
 				break; }
 		/* ... wir sind in einem struct drinnen
 			case STRUCT: {
@@ -162,6 +162,45 @@ FBTCtlMessage::FBTCtlMessage(MessageLayout::DataType type) : type(type)
 		ERRORF("invalid init type %d - use specialized constructor", type);
 		abort();
 	}
+}
+
+/**
+ * kopiert eine message komplett
+ */
+FBTCtlMessage FBTCtlMessage::deepCopy() const
+{
+	FBTCtlMessage ret;
+	ret.type=this->type;
+	if(!this->data) {
+		return ret;
+	}
+	switch(this->type) {
+		case MessageLayout::UNDEF:
+			break;
+		case MessageLayout::INT:
+			ret.data=std::make_shared<data_int_t>(static_cast<data_int_t &>(*this->data).ival);
+			break;
+		case MessageLayout::STRING:
+			ret.data=std::make_shared<data_string_t>(static_cast<data_string_t &>(*this->data).sval);
+			break;
+		case MessageLayout::ARRAY: {
+			const data_array_t &d=static_cast<data_array_t &>(*this->data);
+			std::shared_ptr<data_array_t> copy=std::make_shared<data_array_t>();
+			for(auto it=d.arrayVal.begin(); it != d.arrayVal.end(); ++it) {
+				copy->arrayVal.push_back(it->deepCopy());
+			}
+			ret.data=copy;
+			break; }
+		default: { // struct + message types
+			const data_struct_t &d=static_cast<data_struct_t &>(*this->data);
+			std::shared_ptr<data_struct_t> copy=std::make_shared<data_struct_t>();
+			for(auto it=d.structVal.begin(); it != d.structVal.end(); ++it) {
+				copy->structVal[it->first]=it->second.deepCopy();
+			}
+			ret.data=copy;
+			break; }
+	}
+	return ret;
 }
 
 void FBTCtlMessage::clear()
