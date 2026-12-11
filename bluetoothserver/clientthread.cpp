@@ -226,6 +226,7 @@ continue;
 				int addr=cmd["list"][0]["addr"].getIntVal();
 				int addr_index=getAddrIndex(addr);
 				lokdef[addr_index].currspeed+=SPEED_STEP;
+				DEBUGF("clientthread ACC_MULTI set master lokdef[%d] .addr=%d to speed=%d", addr_index, addr, lokdef[addr_index].currspeed);
 				if(lokdef[addr_index].currspeed > 255)
 					lokdef[addr_index].currspeed=255;
 				changedAddrIndex[addr_index]=true;
@@ -235,6 +236,7 @@ continue;
 					int addr_index=getAddrIndex(addr);
 					lokdef[addr_index].currspeed=speed;
 					changedAddrIndex[addr_index]=true;
+					DEBUGF("clientthread ACC_MULTI set lokdef[%d] .addr=%d to speed=%d", addr_index, addr, speed);
 				}
 				sendStatusReply(lastStatus);
 			} else if(cmd.isType("BREAK_MULTI")) {
