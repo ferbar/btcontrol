@@ -241,7 +241,7 @@ function setStatus(text, isErr = false) {
 const DIALOGS = ['menu', 'locoDlg', 'settingsDlg', 'aboutDlg'];
 function openDlg(id) {
   for (const d of DIALOGS) if ($(d).open) $(d).close();
-  if (id === 'locoDlg') buildLocoList();
+  if (id === 'locoDlg') { picked = []; buildLocoList(); refreshLocos(); }   // sofort mit der bekannten Liste öffnen, dann neu holen
   if (id === 'settingsDlg') $('setNone').hidden = !($('volRow').hidden && $('infoBat').hidden);
   $(id).showModal();
 }
@@ -539,13 +539,26 @@ function updatePickBtn() {
   $('locoHint').hidden = picked.length < 2;
   $('locoHint').textContent = picked.length > 1 ? `Führende Lok: ${picked[0].name} (zuerst angehakt)` : '';
 }
+// Loks neu vom Server holen (über einen Proxy können Loks dazukommen oder wegfallen). Läuft beim Öffnen des Dialogs;
+// ein Fehler (z.B. Verbindung weg) lässt die alte Liste stehen. Angehakte Loks bleiben angehakt (Vergleich über addr).
+async function refreshLocos() {
+  const b = bt;
+  try {
+    const r = await b.request('GETLOCOS');
+    if (bt !== b || !r.info.length) return;
+    allLocos = r.info;
+    for (const l of allLocos) if (!known.has(l.addr)) known.set(l.addr, { speed: l.speed, functions: l.functions });   // bekannte Loks: STATUS_REPLY ist aktueller
+    picked = picked.map((p) => allLocos.find((l) => l.addr === p.addr)).filter(Boolean);
+    if ($('locoDlg').open) buildLocoList();
+  } catch (_) {}
+}
 function buildLocoList() {
-  picked = [];
   $('locoList').replaceChildren(...allLocos.map((l) => {
     const row = document.createElement('div');
-    row.className = 'locoRow' + (group.includes(l) ? ' cur' : '');
+    row.className = 'locoRow' + (group.some((g) => g.addr === l.addr) ? ' cur' : '');
     const chk = document.createElement('input');
     chk.type = 'checkbox';
+    chk.checked = picked.includes(l);
     chk.setAttribute('aria-label', 'Mehrfachsteuerung: ' + l.name);
     chk.addEventListener('change', () => {
       picked = chk.checked ? [...picked, l] : picked.filter((x) => x !== l);
@@ -625,7 +638,6 @@ async function connect() {
     try { saved = (localStorage.getItem(STORE_KEY) || '').split(',').map(Number); } catch (_) {}
     let start = saved.map((a) => allLocos.find((l) => l.addr === a)).filter(Boolean);   // zuletzt gewählte Loks, soweit es sie noch gibt
     if (!start.length) start = [allLocos[0]];
-    $('miLoco').disabled = allLocos.length < 2;              // bei nur einer Lok gibt es nichts auszuwählen
     await selectLocos([...new Set(start)]);
 
     let pingSent = 0, pingBusy = false;       // immer nur 1 PING offen
