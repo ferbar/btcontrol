@@ -30,7 +30,6 @@ public:
 	~ProxyClientThread() {
 		// zuerst den thread aus der map löschen damit kein anderer thread mehr drauf zugreift
 		commProxy.threadEnded(this);
-	#warning todo: nur wenn lastspeed von der proxy lok != 0 dann lokale lok auf speed=0 setzen
 		for(unsigned int i=0; i < lokdef.size(); i++) {
 			if(lokdef[i].currspeed!=0) {
 				lokdef[i].currspeed=0;
