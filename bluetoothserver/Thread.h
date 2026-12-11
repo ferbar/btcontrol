@@ -12,12 +12,12 @@ public:
 	Thread& operator=(const Thread&) = delete;
 
 	void start();
-	static int self();
+	static pthread_t self();
 	void cancel(bool join);
 	bool isRunning();
 	void testcancel();
 
-	int getId() { return this->thread; };
+	int getId() { return (int) this->thread; };
 
 	virtual const char *which() { return ""; };
 
@@ -32,7 +32,6 @@ private:
 #ifdef ESP32
 	int cancelstate; // hat die esp32 lib nicht
 #endif
-	int getMyId() { return pthread_self(); };
 };
 
 class Condition;
@@ -49,7 +48,7 @@ public:
 private:
 	pthread_mutex_t m;
 #ifdef DEBUG_MUTEX
-	int lockedby;
+	pthread_t lockedby;
 #endif
 friend class Condition;
 };
@@ -72,6 +71,7 @@ public:
 	explicit Lock(Condition &c) : m(c.mutex) { m.lock(); };
 	~Lock() { if(this->needunlock) m.unlock(); } ;
 	void unlock() {this->needunlock=false; m.unlock(); };
+	void lock() {this->needunlock=true; m.lock(); };
 private:
 	Mutex &m;
 	bool needunlock=true;

@@ -28,7 +28,7 @@
 void *Thread::startupThread(void *ptr) {
 	Thread *t=(Thread *) ptr;
 	// %lu => linux ist pthread_ unsigned long
-	NOTICEF("Thread::[%x] @%p startupThread name=%s ========================================", t->getMyId(), t, t->which());
+	NOTICEF("Thread::[%0lx] @%p startupThread name=%s ========================================", TO_LONG_FORMAT t->thread, t, t->which());
 	PRINT_FREE_HEAP("startupThread()");
 	if(t->autodelete) {
 		// auf den thead kann/muss kein join mehr warten
@@ -53,7 +53,7 @@ void *Thread::startupThread(void *ptr) {
 		ERRORF("?: exception \"%s\" - client thread finished with an exception", e.what());
 #ifndef ESP32
 	} catch (abi::__forced_unwind&) { // http://gcc.gnu.org/bugzilla/show_bug.cgi?id=28145
-		ERRORF("Thread::[%d] done: forced unwind exception - client thread killed", t->getMyId());
+		ERRORF("Thread::[%0lx] done: forced unwind exception - client thread canceled", TO_LONG_FORMAT t->thread);
 		// copy &paste:
 		// printf("%d:client exit\n",startupData->clientID);
 		// pthread_cleanup_pop(true);
@@ -68,7 +68,7 @@ void *Thread::startupThread(void *ptr) {
 		ERRORF("?: unknown exception caught!"); // crash otherwise
 	}
 
-	NOTICEF("[%x] %s done ====================================", t->getMyId(), t->which() );
+	NOTICEF("[%0lx] %s done ====================================", TO_LONG_FORMAT t->thread, t->which() );
 	t->exited=true;
 	if(t->autodelete) {
 		DEBUGF("deleting object %p", t);
@@ -98,7 +98,7 @@ void Thread::start() {
 }
 
 void Thread::cancel(bool join) {
-	NOTICEF("Thread::cancel(join=%d) thread=%0lx", join, TO_LONG_FORMAT this->thread);
+	NOTICEF("Thread::[%0lx] cancel(join=%d)", TO_LONG_FORMAT this->thread, join);
 	if(this->thread) {
 #ifdef ESP32
     // ESP lib kennt kein pthread_cancel
@@ -143,7 +143,7 @@ bool Thread::isRunning() {
 void Thread::testcancel() {
 #ifdef ESP32
 	if(this->cancelstate) {
-		DEBUGF("Thread::[%0lx] quitting thread with an exception", TO_LONG_FORMAT this->getMyId());
+		DEBUGF("Thread::[%0lx] quitting thread with an exception", TO_LONG_FORMAT this->thread);
 		throw std::runtime_error("thread canceled from testcancel()"); // pthread_testcancel macht auch nur exception
 	}
 #else
@@ -151,7 +151,7 @@ void Thread::testcancel() {
 #endif
 }
 
-int Thread::self() {
+pthread_t Thread::self() {
 // 2022 workaround for esp idf 4.4 -> crash if called from main loop() thread  ESP_ARDUINO_VERSION_MINOR
 //      getName returns "loop"
 #if defined ESP32 && ESP_IDF_VERSION_MAJOR >= 4
@@ -186,15 +186,15 @@ Mutex::~Mutex() {
 void Mutex::lock() {
 #ifdef DEBUG_MUTEX
 	if(this->lockedby) {
-		DEBUGF("mutex already locked by %0x", this->lockedby);
+		DEBUGF("mutex already locked by %0lx", TO_LONG_FORMAT this->lockedby);
 	}
-	DEBUGF("try mutex lock by %0x", Thread::self());
+	DEBUGF("try mutex lock by %0lx", TO_LONG_FORMAT Thread::self());
 #endif
 	if(pthread_mutex_lock(&this->m) != 0 ) {
 		throw std::runtime_error("error Mutex::lock()");
 	}
 #ifdef DEBUG_MUTEX
-	DEBUGF("mutex locked by %0x", Thread::self());
+	DEBUGF("mutex locked by %0lx", TO_LONG_FORMAT Thread::self());
 	this->lockedby=Thread::self();
 #endif
 }
@@ -204,7 +204,7 @@ void Mutex::unlock() {
 		throw std::runtime_error("error Mutex::unlock()");
 	}
 #ifdef DEBUG_MUTEX
-	DEBUGF("mutex unlocked by %0x", Thread::self());
+	DEBUGF("mutex unlocked by %0lx", TO_LONG_FORMAT Thread::self());
 	this->lockedby=0;
 #endif
 }
@@ -212,7 +212,7 @@ void Mutex::unlock() {
 bool Mutex::tryLock() {
 #ifdef DEBUG_MUTEX
 	if(this->lockedby) {
-		DEBUGF("mutex locked by %0x", this->lockedby);
+		DEBUGF("mutex locked by %0lx", TO_LONG_FORMAT this->lockedby);
 	}
 #endif
 	// 0 on success
