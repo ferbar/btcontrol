@@ -34,6 +34,8 @@
 #define TAG "SRCP"
 
 bool SRCP::powered=false;
+int cfg_srcpd_port=4303;
+std::string cfg_srcpd_hostname="127.0.0.1";
 
 
 SRCPReply::SRCPReply(const char *message)
@@ -71,16 +73,17 @@ SRCP::SRCP()
 	char servermsg[SERVMSGLEN];
 	bzero(&socketAddr,sizeof(socketAddr));
 
-	ServerHost=gethostbyname(cfg_hostname);
+#warning: fixme: auf tcpclient umstellen
+	ServerHost=gethostbyname(cfg_srcpd_hostname.c_str());
 	socketAddr.sin_family=ServerHost->h_addrtype;
 	memcpy(&socketAddr.sin_addr,ServerHost->h_addr_list[0],sizeof(socketAddr.sin_addr)); 
-	socketAddr.sin_port= htons(cfg_port);
+	socketAddr.sin_port= htons(cfg_srcpd_port);
 	if ((so = socket(AF_INET, SOCK_STREAM, 0 )) == -1) {
 		perror("socket()");
 		throw std::runtime_error(utils::format("error creating socket (%s)", strerror(errno)));
 	}
 	if ( connect(so,  (struct sockaddr *)&socketAddr, sizeof(socketAddr))<0  ) {
-		throw std::runtime_error(utils::format("Daemon srcpd not found on host %s on port %d.", cfg_hostname, cfg_port));
+		throw std::runtime_error(utils::format("Daemon srcpd not found on host %s on port %d.", cfg_srcpd_hostname, cfg_srcpd_port));
 	}
 
 	memset(servermsg,0,SERVMSGLEN);

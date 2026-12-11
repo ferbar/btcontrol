@@ -450,3 +450,12 @@ unsigned long millis() {
 	return ts.tv_sec*1000 + ts.tv_nsec / 1000000;
 }
 #endif
+
+std::pair<std::string, int> splitHostPort(const std::string& host_port) {
+    size_t pos = host_port.find(':');
+	if(pos == std::string::npos) {
+		throw std::runtime_error(utils::format("error splitting host %s", host_port.c_str()));
+	}
+    return std::make_pair(host_port.substr(0, pos), std::stoi(host_port.substr(pos + 1)));
+}
+

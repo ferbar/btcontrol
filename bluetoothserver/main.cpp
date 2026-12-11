@@ -75,9 +75,8 @@
 
 bool cfg_debug=false;
 bool cfg_dump=false;
-const char *cfg_hostname="127.0.0.1";
-int cfg_port=4303;
 
+int cfg_port=3030;
 int cfg_tcpTimeout=10; // TCP RX Timeout in sekunden
 Hardware *hardware=NULL;
 
@@ -219,11 +218,15 @@ int main(int argc, char *argv[])
 #endif
 				printf("\n");
 				exit(0);
-			case 's':
-				cfg_hostname=optarg;
-				break;
+			case 's': {
+				std::string host;
+				int port;
+				std::tie(host, port) = splitHostPort(optarg);
+				cfg_srcpd_hostname=host;
+				cfg_srcpd_port=port;
+				break; }
 			case 'p':
-				cfg_port=strtol(optarg, (char **) NULL, 10);
+				cfg_port=utils::stoi(optarg);
 				if (errno == ERANGE || cfg_port <= 0) {
 					printf("Port argument out of range: %s\n", optarg);
 					exit(255);
@@ -236,8 +239,8 @@ int main(int argc, char *argv[])
 					"	[-v|--version]\n"
 					"	[-h--help]\n"
 					"	[-u|--dump]\tdump protocol.dat, lokdef.csv\n"
-					"	[-s|--server SERVER]\tSRCP server to connect to, default localhost\n"
-					"	[-p|--port PORT]\tSRCP port number to connect to, default 4303\n"
+					"	[-s|--server SERVER:PORT]\tSRCP server to connect to, default localhost:4303\n"
+					"	[-p|--port PORT]\tbtcontrol port, default 3030\n"
 					"\n"
 					"connects to Velleman k8055 USB board (PWM) or SRCP server (DCC)\n");
 				exit(0);
@@ -322,13 +325,12 @@ int main(int argc, char *argv[])
 			}
 		}
 
-	int port=3030;
 #ifdef HAVE_WEBSOCKET
-	int wsPort=3031; // Browser: WebSocket + JSON
+	int wsPort=cfg_port+1; // Browser: WebSocket + JSON
 #else
 	int wsPort=0;
 #endif
-	Server server(port, wsPort);
+	Server server(cfg_port, wsPort);
 	try {
 		server.run();
 	} catch(std::runtime_error &e) {

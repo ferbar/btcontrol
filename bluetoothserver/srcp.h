@@ -2,7 +2,11 @@
 #define SRCP_H
 
 #include <memory>
+#include <string>
 #include "Hardware.h"
+
+extern int cfg_srcpd_port;
+extern std::string cfg_srcpd_hostname;
 
 class SRCPReply {
 public:
@@ -56,7 +60,5 @@ class SRCP_Hardware : public Hardware, public SRCP {
 	virtual int sendPOMBit(int addr, int cv, int bitNr, bool value) { return SRCP::sendPOMBit(addr, cv, bitNr, value)->type != SRCPReply::OK ? -1 : value ; };
 };
 
-extern const char *cfg_hostname;
-extern int cfg_port;
 
 #endif

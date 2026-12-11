@@ -166,4 +166,6 @@ extern unsigned long millis();
 }
 #endif
 
+std::pair<std::string, int> splitHostPort(const std::string& host_port);
+
 #endif // utils.h
