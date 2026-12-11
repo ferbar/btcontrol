@@ -117,7 +117,7 @@ void TCPClient::connect(const char *host, int port)
 		throw std::runtime_error(utils::format("error creating socket (%s)", strerror(errno)));
 	}
 	if ( ::connect(so,  (struct sockaddr *)&socketAddr, sizeof(socketAddr))<0  ) {
-		throw std::runtime_error(utils::format("Daemon srcpd not found on host %s on port %d.", host, port));
+		throw std::runtime_error(utils::format("error connecting to %s:%d.", host, port));
 	}
 }
 
