@@ -17,12 +17,13 @@
 #define TAG "CommProxy"
 
 CommProxy commProxy;
+std::atomic<int> activeClients{0};
 
 class ProxyClientThread : public ControlClientThread {
 public:
 
-	ProxyClientThread(const std::string &host, int attempt) : ControlClientThread(true), host(host), attempt(attempt) {
-
+	ProxyClientThread(const std::string &host, int port, int attempt) : ControlClientThread(true), host(host), port(port), attempt(attempt) {
+		activeClients++;
 	};
 
 	// die ProxyClient Lok ist rausgeflogen. Wird nur vom Thread selber aufgerufen
@@ -38,11 +39,11 @@ public:
 			}
 		}
 
+		activeClients--;
 	};
 
 	void run() {
-#warning 3030 als const machen!
-		TCPClient *client=new TCPClient(this->host.c_str(), 3030);
+		TCPClient *client=new TCPClient(this->host.c_str(), this->port);
 		this->protocol.begin(client, true );
 		this->updateLocos(); // schreibt das GETLOCOS in die queue, machts wenn verbunden
 		ControlClientThread::run();
@@ -67,6 +68,7 @@ public:
 	int getNextAttempt() { return this->attempt+1; };
 private:
 	std::string host;
+	int port;
 	int attempt;
 };
 
@@ -76,7 +78,23 @@ CommProxy::CommProxy() {
 
 CommProxy::~CommProxy() {
 	DEBUGF("CommProxy::~CommProxy()");
-	avahiPollThread.cancel(false);
+	Lock lock(this->mutex); // warten bis *this nimma benötigt wird
+	this->wanted.clear();
+	// cleanup: eigentlich isses unnedich aber fürs valgrind ....
+	avahiPollThread.cancel(true);
+	bool sentCancel=false;
+	for(auto item : this->running) {
+		ProxyClientThread *t=item.second;
+		t->cancel(false); // die sind detached, wir warten nicht
+		sentCancel=true;
+	}
+	lock.unlock();
+	if(sentCancel) {
+		while (activeClients > 0) {
+			DEBUGF("CommProxy::~CommProxy() waiting for proxyClient threads to terminate (%d)", activeClients.load());
+			sleep(1);
+		}
+	}
 }
 
 /**
@@ -101,12 +119,13 @@ FBTCtlMessage CommProxy::proxyMessage(FBTCtlMessage &cmd)
 	} else if(cmd.hasKey("addr")) {
 		int addr=cmd["addr"].getIntVal();
 		Lock lock(this->mutex);
-		if(cmd.isType("GETFUNCTIONS") || cmd.isType("POM") ) { // die commands sollen nicht MULTY abschalten
+		if(cmd.isType("GETFUNCTIONS") || cmd.isType("POM") ) { // die commands sollen nicht MULTI abschalten
 		} else {
 			this->proxiedAddr.clear();
 		}
 		for(auto it=this->running.begin(); it != this->running.end(); ++it) {
 			ProxyClientThread *t=it->second;
+			if(!t->initialized) continue;
 			if(t->lokdef[0].addr == addr) {
 				DEBUGF("asking %p", (void*) t);
 				// lock.unlock(); !!!!!!!!!!!! solang wir auf die antwort warten ist running und wanted gelockt!
@@ -116,7 +135,7 @@ FBTCtlMessage CommProxy::proxyMessage(FBTCtlMessage &cmd)
 					t->lokdef[0].nFunc=reply["info"].getArraySize();
 				} else if(cmd.isType("POM") ) {
 				} else {
-					this->controlling_MULTY=false; //sollte nur bei ACC BREAK STROP DIR gesetzt werden
+					this->controlling_MULTI=false; //sollte nur bei ACC BREAK STROP DIR gesetzt werden
 					this->proxiedAddr.push_back(addr);
 				}
 				return reply;
@@ -125,24 +144,30 @@ FBTCtlMessage CommProxy::proxyMessage(FBTCtlMessage &cmd)
 		}
 		// message weitergeleitet, lokal nix mehr tun
 	} else if(cmd.hasKey("list")) {
-		this->controlling_MULTY=true;
+		this->controlling_MULTI=true;
 		this->proxiedAddr.clear();
 		FBTCtlMessage &list=cmd["list"];
 		this->forEachLocked([this, &list, &cmd](ProxyClientThread *t) {
 			for(auto it=list.begin(); it != list.end(); ++it) {
 				if(t->lokdef[0].addr == it->operator[]("addr").getIntVal()) {
 					this->proxiedAddr.push_back(t->lokdef[0].addr);
-					FBTCtlMessage proxiedCmd(cmd);
+					FBTCtlMessage proxiedCmd=cmd.deepCopy();
 					FBTCtlMessage newAddrList;
-					newAddrList[0]=t->lokdef[0].addr;
+					newAddrList[0]["addr"]=t->lokdef[0].addr;
 					proxiedCmd["list"]=newAddrList;
-					DEBUGF("sending MULTY command to %p (addr:%d)", t, t->lokdef[0].addr);
+					DEBUGF("sending MULTI command to %p (addr:%d)", t, t->lokdef[0].addr);
 					proxiedCmd.dump();
-					t->query(proxiedCmd,[](FBTCtlMessage &reply){});
+					t->query(proxiedCmd);
 					list.erase(it);
+					break;                 // eine Lok pro Thread, danach ist *it* ungültig
 				}
 			}
 		});
+		if(list.getArraySize() > 0) {
+			this->leadAddr=list[0]["addr"].getIntVal();
+		} else {
+			this->leadAddr=0;
+		}
 	}
 	return FBTCtlMessage();
 }
@@ -199,7 +224,7 @@ void setLokStatus1(FBTCtlMessage &reply, int addPosition, int addr, const std::v
 	} else {
 		reply["info"][n]["speed"]=speed*dir;
 	}
-	NOTICEF("setLokStatus1 nFunc=%d func=%#0x", funcLokdef->nFunc, func);
+	NOTICEF("setLokStatus1 speed=%d dir=%d nFunc=%d func=%#0x", speed, dir, funcLokdef->nFunc, func);
 	reply["info"][n]["functions"]=func;
 }
 
@@ -207,11 +232,11 @@ void CommProxy::setLokStatus(FBTCtlMessage &reply)
 {
 	int n=reply["info"].getArraySize();
 
-	// wenn xxx_MULTY gesendet wird dann antworten wir mit der geschwindigkeit von der lokalen lok
-	if(this->controlling_MULTY) {
+	// wenn xxx_MULTI gesendet wird dann antworten wir mit der geschwindigkeit von der lokalen lok
+	if(this->controlling_MULTI) {
 		for(int addr : this->proxiedAddr) {
 			// FIXME: func aus der lok auslesen t->lokdef[0]
-			setLokStatus1(reply, n, addr, lokdef, 0, &lokdef[0]);
+			setLokStatus1(reply, n, addr, ::lokdef, getAddrIndex(this->leadAddr), &lokdef[0]);
 			n++;
 		}
 	} else { // einzelne lok steuern
@@ -255,17 +280,30 @@ void AvahiPollThread::run() {
 		if(!host.empty() && host.back() == '\n') {
             host.pop_back();
         }
-		commProxy.add(host);
+		try {
+			commProxy.add(host);
+		} catch(std::exception &e) {
+	        ERRORF("AvahiPollThread::run() exception \"%s\" - add proxy client [%s] aborted", e.what(), host.c_str());
+		}
 	}
 }
 
-void CommProxy::add(const std::string &host)
+std::pair<std::string, int> splitHostPort(const std::string& host_port) {
+    size_t pos = host_port.find(':');
+	if(pos == std::string::npos) {
+		throw std::runtime_error(utils::format("error splitting host %s", host_port.c_str()));
+	}
+    return std::make_pair(host_port.substr(0, pos), std::stoi(host_port.substr(pos + 1)));
+}
+
+void CommProxy::add(const std::string &host_port)
 {
-	DEBUGF("CommProxy::add(%s)", host.c_str());
+	DEBUGF("CommProxy::add(%s)", host_port.c_str());
 	Lock lock(this->mutex);
-	this->wanted.insert(host);
-	if(this->running.count(host) == 0) {
-		this->startThread(host, 0);
+	this->wanted.insert(host_port);
+	if(this->running.count(host_port) == 0) {
+
+		this->startThread(host_port, 0);
 	}
 }
 
@@ -288,13 +326,27 @@ void CommProxy::threadEnded(ProxyClientThread *t)
 	Lock lock(this->mutex);
 	for(auto it=this->running.begin(); it != this->running.end(); ++it) {
 		if(it->second != t) continue;
-		const std::string host=it->first; // Kopie: nach erase() ist der Key weg
+		const std::string host_port=it->first; // Kopie: nach erase() ist der Key weg
 		this->running.erase(it);
-		if(this->wanted.count(host)) {
+		if(t->isInitialized() && t->lokdef[0].currspeed > 0) {
+			lokdef[getAddrIndex(this->leadAddr)].currspeed=0;
+			hardware->sendLoco(getAddrIndex(this->leadAddr), false);
+			for(auto item : this->running) {
+				ProxyClientThread *p=item.second;
+				FBTCtlMessage stopCmd(messageTypeID("STOP"));
+				stopCmd["ADDR"]=p->lokdef[0].addr;
+				p->query(stopCmd);
+			}
+		}
+		if(this->wanted.count(host_port)) {
+			NOTICEF("restarting thread %s, sleep: %d", host_port.c_str(), MIN(t->getNextAttempt(),20));
+			lock.unlock(); // vorm sleep sollt das nicht gelockt sein...
+			sleep(MIN(t->getNextAttempt(), 20));
+			lock.lock();
 			try {
-				this->startThread(host, t->getNextAttempt());
+				this->startThread(host_port, t->getNextAttempt());
 			} catch(const std::exception &e) { // kommt aus einem destruktor -> darf nichts werfen (std::terminate)
-				ERRORF("restart of proxy client %s failed: %s", host.c_str(), e.what());
+				ERRORF("restart of proxy client %s failed: %s", host_port.c_str(), e.what());
 			}
 		}
 		return;
@@ -310,12 +362,15 @@ void CommProxy::forEachLocked(const std::function<void(ProxyClientThread *)> &f)
 	}
 }
 
-void CommProxy::startThread(const std::string &host, int attempt)
+void CommProxy::startThread(const std::string &host_port, int attempt)
 {
-	DEBUGF("CommProxy::startThread(%s, %d)", host.c_str(), attempt);
+	int port;
+	std::string host;
+	std::tie(host, port) = splitHostPort(host_port);
+	DEBUGF("CommProxy::startThread(%s, %d, %d)", host.c_str(), port, attempt);
 	assert(this->mutex.isLocked());
-	ProxyClientThread *t=new ProxyClientThread(host, attempt); // ControlClientThread(true) = autodelete
-	this->running[host]=t;
+	ProxyClientThread *t=new ProxyClientThread(host, port, attempt); // ControlClientThread(true) = autodelete
+	this->running[host_port]=t;
 	try {
 		t->start();
 	} catch(...) { // pthread_create fehlgeschlagen (zuwenig speicher ...)

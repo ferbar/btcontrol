@@ -56,12 +56,13 @@ public:
 	void forEachLocked(const std::function<void(ProxyClientThread *)> &f);
 
 private:
-	void startThread(const std::string &host, int attempt); // mutex muss gehalten werden
+	void startThread(const std::string &host_port, int attempt); // mutex muss gehalten werden
 	// mutex für running und wanted
 	Mutex mutex;
 	std::map<std::string, ProxyClientThread *> running;
 	std::set<std::string> wanted;
-	bool controlling_MULTY;
+	bool controlling_MULTI;
+	int leadAddr;
 	std::vector<int> proxiedAddr;
 	AvahiPollThread avahiPollThread;
 };
