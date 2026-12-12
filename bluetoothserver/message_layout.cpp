@@ -166,7 +166,20 @@ int MessageLayouts::load()
 	}
 
 	this->protocolHash=hash;
+	this->addHardcodedCommands();
 	return hash;
+}
+
+#warning TODO: irgendwas das in die protocol.dat einbauen!
+// bei jeder änderung da das version: um eines raufzählen
+void MessageLayouts::addHardcodedCommands() {
+	// 255 = ERROR=message:S,code:I,severity:I
+	const char *pos="message:S,code:I,severity:I";
+	MessageLayout messageLayout(parseMessageLayout(pos));
+	MessageLayout::DataType type=(MessageLayout::DataType) (255);
+	messageLayout.type=type;
+	std::string name="ERROR";
+	this->layouts[name] = messageLayout;
 }
 
 void MessageLayout::dump(int indent) const

@@ -41,6 +41,7 @@ public:
 	void dump();
 	// ladet die protocol.dat @return hash von der protocol.dat
 	int load();
+	void addHardcodedCommands();
 	bool isLoaded() { return this->loaded; };
 private:
 	bool loaded;
