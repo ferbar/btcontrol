@@ -140,7 +140,7 @@ void ControlClientThread::run()
 					int addr_index=this->getAddrIndex(addr);
 					if(addr_index >=0) {
 						// DEBUGF("           index=%d", addr_index);
-						this->lokdef[addr_index].currspeed=abs(speed);
+						this->lokdef[addr_index].currspeed=abs(speed) > 1 ? abs(speed) : 0; //workaround: der server schickt nie die richtung, die berechnen wir aus dem speed
 						this->lokdef[addr_index].currdir= (speed >= 0) ? 1 : -1;
 						for(int i=0; i < MAX_NFUNC; i++) {
 							// DEBUGF("       [%d] = %d", i, ( (1 << i) & functions )  ? true : false);
