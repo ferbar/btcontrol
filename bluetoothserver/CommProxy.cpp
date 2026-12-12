@@ -28,24 +28,27 @@ public:
 
 	// die ProxyClient Lok ist rausgeflogen. Wird nur vom Thread selber aufgerufen
 	~ProxyClientThread() {
-		// zuerst den thread aus der map löschen damit kein anderer thread mehr drauf zugreift
-		commProxy.threadEnded(this);
-		for(unsigned int i=0; i < lokdef.size(); i++) {
-			if(lokdef[i].currspeed!=0) {
-				lokdef[i].currspeed=0;
-				bool emergencyStop=0;
-				hardware->sendLoco(i, emergencyStop);
-			}
-		}
-
+		DEBUGF("ProxyClientThread::~ProxyClientThread()");
 		activeClients--;
 	};
 
 	void run() {
-		TCPClient *client=new TCPClient(this->host.c_str(), this->port);
-		this->protocol.begin(client, true );
-		this->updateLocos(); // schreibt das GETLOCOS in die queue, machts wenn verbunden
-		ControlClientThread::run();
+		try {
+			TCPClient *client=new TCPClient(this->host.c_str(), this->port);
+			this->protocol.begin(client, true );
+			this->updateLocos(); // schreibt das GETLOCOS in die queue, machts wenn verbunden
+			ControlClientThread::run();
+		} catch(std::runtime_error &e) {
+			DEBUGF("ProxyClientThread::[%0x] runtime_error \"%s\"", this->getId(), e.what());
+			// zuerst den thread aus der map löschen damit kein anderer thread mehr drauf zugreift
+			this->initialized=false;
+			commProxy.threadEnded(this); // restart thread
+/* es sollte nur com CommProxy ein pthread_cancel kommen und der macht selbst ein stop auf alle loks
+		} catch (abi::__forced_unwind&) {
+			DEBUGF("ProxyClientThread::[%0x] force_unwind (pthread_cancel)", this->getId());
+			throw;
+*/
+		}
 	}
 
 	void updateLocos() {
@@ -87,6 +90,18 @@ CommProxy::~CommProxy() {
 	if(avahiPollThread.isRunning()) {
 		avahiPollThread.cancel(true);
 	}
+	for(auto item : this->running) {
+		ProxyClientThread *t=item.second;
+		if(t->isInitialized() && t->lokdef[0].currspeed > 0) {
+			DEBUGF("CommProxy::~CommProxy() stopping & waiting for addr: %d", t->lokdef[0].addr);
+			FBTCtlMessage stopCmd(messageTypeID("STOP"));
+			stopCmd["ADDR"]=t->lokdef[0].addr;
+			t->queryWaitReply(stopCmd, 1);
+			// wird über status_reply auf 0 gesetzt: t->lokdef[0].currspeed=0; endThread kommt dann auch nicht auf die idee nocheinmal stop zu senden
+		}
+	}
+
+	DEBUGF("CommProxy::~CommProxy() sending pthread_cancel");
 	bool sentCancel=false;
 	for(auto item : this->running) {
 		ProxyClientThread *t=item.second;
@@ -95,8 +110,8 @@ CommProxy::~CommProxy() {
 	}
 	lock.unlock();
 	if(sentCancel) {
-		while (activeClients > 0) {
-			DEBUGF("CommProxy::~CommProxy() waiting for proxyClient threads to terminate (%d)", activeClients.load());
+		for(int i=0; i < 10 && activeClients > 0 ; i++) {
+			DEBUGF("CommProxy::~CommProxy() waiting for proxyClient threads to terminate (active: %d, waiting: %d)", activeClients.load(), i);
 			sleep(1);
 		}
 	}
@@ -200,7 +215,7 @@ void CommProxy::addGetLocos(FBTCtlMessage &reply)
 			reply["info"][i]["speed"]=t->lokdef[j].currspeed * t->lokdef[j].currdir;
 		}
 		int func=0;
-		for(int f=0; f < t->lokdef[f].nFunc; f++) {
+		for(int f=0; f < t->lokdef[j].nFunc; f++) {
 			if(t->lokdef[j].func[f].ison)
 				func |= 1 << f;
 		}
@@ -333,16 +348,24 @@ void CommProxy::remove(const std::string &host)
  */
 void CommProxy::threadEnded(ProxyClientThread *t)
 {
+	DEBUGF("CommProxy::threadEnded(%0x)", t->getId());
 	Lock lock(this->mutex);
+	// thread in der liste suchen
 	for(auto it=this->running.begin(); it != this->running.end(); ++it) {
 		if(it->second != t) continue;
 		const std::string host_port=it->first; // Kopie: nach erase() ist der Key weg
 		this->running.erase(it);
+		// wenn t.isconnected dann auch lokal das stop schicken
+		// wenn t schon initialisiert ist speed > 0 dann lokale lok und alle anderen loks stoppen
 		if(t->isInitialized() && t->lokdef[0].currspeed > 0) {
+			DEBUGF("CommProxy::threadEnded stopping local addr %d", this->leadAddr);
 			lokdef[getAddrIndex(this->leadAddr)].currspeed=0;
 			hardware->sendLoco(getAddrIndex(this->leadAddr), false);
 			for(auto item : this->running) {
 				ProxyClientThread *p=item.second;
+				if(p == t) continue;
+				if(!p->isInitialized()) continue;
+				DEBUGF("CommProxy::threadEnded stopping addr: %d", p->lokdef[0].addr);
 				FBTCtlMessage stopCmd(messageTypeID("STOP"));
 				stopCmd["ADDR"]=p->lokdef[0].addr;
 				p->query(stopCmd);
@@ -350,6 +373,8 @@ void CommProxy::threadEnded(ProxyClientThread *t)
 		}
 		if(this->wanted.count(host_port)) {
 			NOTICEF("restarting thread %s, sleep: %d", host_port.c_str(), MIN(t->getNextAttempt(),20));
+			this->running["deleted-"+host_port]=t; // thread als nicht initialisiert noch zwischenspeichern damit der beim beenden das pthread_cancel krigt
+
 			lock.unlock(); // vorm sleep sollt das nicht gelockt sein...
 			sleep(MIN(t->getNextAttempt(), 20));
 			lock.lock();
@@ -358,7 +383,9 @@ void CommProxy::threadEnded(ProxyClientThread *t)
 			} catch(const std::exception &e) { // kommt aus einem destruktor -> darf nichts werfen (std::terminate)
 				ERRORF("restart of proxy client %s failed: %s", host_port.c_str(), e.what());
 			}
+			this->running.erase(std::string("deleted-")+host_port); // jetzt wirklich aus der liste löschen
 		}
+		// erst wenn der thead fertig ist aus der liste löschen
 		return;
 	}
 }

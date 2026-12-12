@@ -62,8 +62,8 @@ private:
 	Mutex mutex;
 	std::map<std::string, ProxyClientThread *> running;
 	std::set<std::string> wanted;
-	bool controlling_MULTI;
-	int leadAddr;
+	bool controlling_MULTI=false;
+	int leadAddr=0;
 	std::vector<int> proxiedAddr;
 	AvahiPollThread avahiPollThread;
 
