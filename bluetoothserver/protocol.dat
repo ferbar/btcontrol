@@ -64,5 +64,6 @@ BTSCAN_REPLY=info:A{addr:S,name:S}
 BTPUSH=addr:S,type:I
 BTPUSH_REPLY=rc:I
 
-# ganz zum schluss ...
+# ganz zum schluss, ändern wenn sich am protokoll was ändert ohne dass sich die protocol.dat ändert
 version=1.0:I
+# im code hardcoded: ID=255 ERROR=message:S,code:I,severity:I

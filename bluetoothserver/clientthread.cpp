@@ -126,6 +126,7 @@ void ClientThread::run()
 	NOTICEF("%d:socket accepted sending welcome msg",this->clientID);
 	hardware->clientConnected();
 	this->protocol->handshake();
+	try {
 
 	int nLokdef=0;
 	while(lokdef[nLokdef].addr) nLokdef++;
@@ -480,6 +481,16 @@ continue;
 		}
 		// DEBUGF("processing message done in %ldms", millis()-start);
 		this->protocol->msgNum++;
+	} // while
+	} catch(std::exception &e) {
+		if(this->protocol->client->isConnected()) {
+			NOTICEF("ClientThread::run() exited with exception \"%s\" trying to send message to client", e.what());
+			FBTCtlMessage error(messageTypeID("ERROR"));
+			error["message"]=e.what();
+			error["severity"]=1;
+			error["code"]=1;
+			this->protocol->sendMessage(error);
+		}
 	}
 	NOTICEF("%d:client exit",this->clientID);
 }
