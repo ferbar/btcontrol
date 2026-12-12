@@ -40,8 +40,6 @@ public:
 			ControlClientThread::run();
 		} catch(std::runtime_error &e) {
 			DEBUGF("ProxyClientThread::[%0x] runtime_error \"%s\"", this->getId(), e.what());
-			// zuerst den thread aus der map löschen damit kein anderer thread mehr drauf zugreift
-			this->initialized=false;
 			commProxy.threadEnded(this); // restart thread
 /* es sollte nur com CommProxy ein pthread_cancel kommen und der macht selbst ein stop auf alle loks
 		} catch (abi::__forced_unwind&) {
@@ -189,7 +187,8 @@ FBTCtlMessage CommProxy::proxyMessage(FBTCtlMessage &cmd)
 		if(list.getArraySize() > 0) {
 			this->leadAddr=list[0]["addr"].getIntVal();
 		} else {
-			this->leadAddr=0;
+			// TODO: vielleicht richten wir das irgendwann mal ...
+			throw std::runtime_error("Error: bei mehrfachsteuerung muss die lokale lok immer dabei sein");
 		}
 	}
 	return FBTCtlMessage();
@@ -265,7 +264,7 @@ void CommProxy::setLokStatus(FBTCtlMessage &reply)
 	// wenn xxx_MULTI gesendet wird dann antworten wir mit der geschwindigkeit von der lokalen lok
 	if(this->controlling_MULTI) {
 		for(int addr : this->proxiedAddr) {
-			// FIXME: func aus der lok auslesen t->lokdef[0]
+#warning FIXME: func aus der lok auslesen t->lokdef[0]
 			setLokStatus1(reply, n, addr, ::lokdef, getAddrIndex(this->leadAddr), &lokdef[0]);
 			n++;
 		}
@@ -358,9 +357,12 @@ void CommProxy::threadEnded(ProxyClientThread *t)
 		// wenn t.isconnected dann auch lokal das stop schicken
 		// wenn t schon initialisiert ist speed > 0 dann lokale lok und alle anderen loks stoppen
 		if(t->isInitialized() && t->lokdef[0].currspeed > 0) {
-			DEBUGF("CommProxy::threadEnded stopping local addr %d", this->leadAddr);
-			lokdef[getAddrIndex(this->leadAddr)].currspeed=0;
-			hardware->sendLoco(getAddrIndex(this->leadAddr), false);
+			t->initialized=false;
+			if(this->controlling_MULTI && this->leadAddr) {
+				DEBUGF("CommProxy::threadEnded stopping local addr %d", this->leadAddr);
+				lokdef[getAddrIndex(this->leadAddr)].currspeed=0;
+				hardware->sendLoco(getAddrIndex(this->leadAddr), false);
+			}
 			for(auto item : this->running) {
 				ProxyClientThread *p=item.second;
 				if(p == t) continue;
