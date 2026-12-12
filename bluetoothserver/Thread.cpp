@@ -28,7 +28,7 @@
 void *Thread::startupThread(void *ptr) {
 	Thread *t=(Thread *) ptr;
 	// %lu => linux ist pthread_ unsigned long
-	NOTICEF("Thread::[%0lx] @%p startupThread name=%s ========================================", TO_LONG_FORMAT t->thread, t, t->which());
+	NOTICEF("%s::[%0lx] @%p startupThread ========================================", t->which(), TO_LONG_FORMAT t->thread, t);
 	PRINT_FREE_HEAP("startupThread()");
 	if(t->autodelete) {
 		// auf den thead kann/muss kein join mehr warten
@@ -41,19 +41,19 @@ void *Thread::startupThread(void *ptr) {
 // !!!!! looks as if ESP32 idf 4.4 can only handle 2 different exceptions, 202203: all exceptions should be std::exception
 #ifndef ESP32
 	} catch(const char *e) {
-		ERRORF("?: exception %s - client thread killed", e);
+		ERRORF("%s: exception \"%s\" - client thread killed", t->which(), e);
 /*
 	} catch(const std::RuntimeExceptionWithBacktrace &e) {
 		ERRORF("?: Runtime Exception with Backtrace %s - client thread killed", e.what());
 */
 	} catch(const std::runtime_error &e) {
-		ERRORF("?: Runtime Exception %s - client thread killed", e.what());
+		ERRORF("%s: Runtime Exception \"%s\" - client thread killed", t->which(), e.what());
 #endif
 	} catch(const std::exception &e) {
-		ERRORF("?: exception \"%s\" - client thread finished with an exception", e.what());
+		ERRORF("%s: exception \"%s\" - client thread finished with an exception", t->which(), e.what());
 #ifndef ESP32
 	} catch (abi::__forced_unwind&) { // http://gcc.gnu.org/bugzilla/show_bug.cgi?id=28145
-		ERRORF("Thread::[%0lx] done: forced unwind exception - client thread canceled", TO_LONG_FORMAT t->thread);
+		ERRORF("%s [%0lx] done: forced unwind exception - client thread canceled", t->which(), TO_LONG_FORMAT t->thread);
 		// copy &paste:
 		// printf("%d:client exit\n",startupData->clientID);
 		// pthread_cleanup_pop(true);
@@ -65,10 +65,11 @@ void *Thread::startupThread(void *ptr) {
 		throw; // rethrow exeption bis zum pthread_create, dort isses dann aus
 #endif
 	} catch(...) {
-		ERRORF("?: unknown exception caught!"); // crash otherwise
+		ERRORF("%s: unknown exception caught!", t->which()); // crash otherwise
 	}
+	// Hint: tritt da jetzt ein pthread_cancel auf wird nicht mehr zamgeräumt!
 
-	NOTICEF("[%0lx] %s done ====================================", TO_LONG_FORMAT t->thread, t->which() );
+	NOTICEF("%s::[%0lx] startupThread done ====================================", t->which(), TO_LONG_FORMAT t->thread );
 	t->exited=true;
 	if(t->autodelete) {
 		DEBUGF("deleting object %p", t);
@@ -98,7 +99,7 @@ void Thread::start() {
 }
 
 void Thread::cancel(bool join) {
-	NOTICEF("Thread::[%0lx] cancel(join=%d)", TO_LONG_FORMAT this->thread, join);
+	NOTICEF("%s::[%0lx] cancel(join=%d)", this->which(), TO_LONG_FORMAT this->thread, join);
 	if(this->thread) {
 #ifdef ESP32
     // ESP lib kennt kein pthread_cancel
@@ -120,9 +121,9 @@ void Thread::cancel(bool join) {
 			DEBUGF("Thread::[%0lx] cancel() waiting to exit", TO_LONG_FORMAT this->thread);
 			int rc = pthread_join(this->thread, &ret);
 			if(ret == PTHREAD_CANCELED) {
-				NOTICEF("Thread::[%0lx] cancel() join=true thread was canceled", TO_LONG_FORMAT this->thread);
+				NOTICEF("%s::[%0lx] cancel() join=true thread was canceled", this->which(), TO_LONG_FORMAT this->thread);
 			} else if(ret != NULL) { // if this is malloced value we create a memory leak
-				ERRORF("Thread::[%0lx] cancel() join=true, ret=%p", TO_LONG_FORMAT this->thread, ret);
+				ERRORF("%s::[%0lx] cancel() join=true, ret=%p", this->which(), TO_LONG_FORMAT this->thread, ret);
 				abort();
 			}			
 			if(rc != 0) {
@@ -143,7 +144,7 @@ bool Thread::isRunning() {
 void Thread::testcancel() {
 #ifdef ESP32
 	if(this->cancelstate) {
-		DEBUGF("Thread::[%0lx] quitting thread with an exception", TO_LONG_FORMAT this->thread);
+		DEBUGF("%s::[%0lx] quitting thread with an exception", this->which(), TO_LONG_FORMAT this->thread);
 		throw std::runtime_error("thread canceled from testcancel()"); // pthread_testcancel macht auch nur exception
 	}
 #else

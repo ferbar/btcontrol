@@ -5,7 +5,8 @@
 class Thread {
 public:
 	Thread(bool autodelete=false) : thread(0),exited(false),autodelete(autodelete) {};
-	/// wird bei autodelete am thread ende aufgerufen
+	/// wird bei autodelete am thread ende aufgerufen, vorsicht! tritt da drinnen ein neues pthread_cancel auf crasht das programm!
+	/// komplexe sachen in einem try { ... } catch (std::runtime_error &e) im run() machen
 	virtual ~Thread() {};
 	// disable copy constructors
 	Thread(const Thread&) = delete;
@@ -19,7 +20,7 @@ public:
 
 	int getId() { return (int) this->thread; };
 
-	virtual const char *which() { return ""; };
+	virtual const char *which() { return "Thread"; };
 
 private:
 	/// wird im neuen thread in einem try/catch block aufgerufen
