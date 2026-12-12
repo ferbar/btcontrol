@@ -9,6 +9,8 @@
 #include <fcntl.h>
 #include <sys/stat.h>
 
+#include <cxxabi.h>
+
 #include "CommProxy.h"
 #include "Hardware.h"
 #include "utils.h"
@@ -34,18 +36,21 @@ public:
 
 	void run() {
 		try {
-			TCPClient *client=new TCPClient(this->host.c_str(), this->port);
-			this->protocol.begin(client, true );
-			this->updateLocos(); // schreibt das GETLOCOS in die queue, machts wenn verbunden
-			ControlClientThread::run();
-		} catch(std::runtime_error &e) {
-			DEBUGF("ProxyClientThread::[%0x] runtime_error \"%s\"", this->getId(), e.what());
-			commProxy.threadEnded(this); // restart thread
-/* es sollte nur com CommProxy ein pthread_cancel kommen und der macht selbst ein stop auf alle loks
+			try {
+				TCPClient *client=new TCPClient(this->host.c_str(), this->port);
+				this->protocol.begin(client, true );
+				this->updateLocos(); // schreibt das GETLOCOS in die queue, machts wenn verbunden
+				ControlClientThread::run();
+			} catch(std::runtime_error &e) {
+				DEBUGF("ProxyClientThread::[%0x] runtime_error \"%s\"", this->getId(), e.what());
+				commProxy.threadEnded(this); // restart thread
+			}
+// es sollte nur vom CommProxy ein pthread_cancel kommen und der macht selbst ein stop auf alle loks, das __forced_unwind kann aus ControlClientThread::run() oder threadEnded kommen
 		} catch (abi::__forced_unwind&) {
 			DEBUGF("ProxyClientThread::[%0x] force_unwind (pthread_cancel)", this->getId());
+			this->initialized=false; // damit das threadEnd nix mehr tut ausser löschen
+			commProxy.threadEnded(this);
 			throw;
-*/
 		}
 	}
 
@@ -349,11 +354,13 @@ void CommProxy::remove(const std::string &host_port)
 	DEBUGF("CommProxy::remove(%s)", host_port.c_str());
 	Lock lock(this->mutex);
 	this->wanted.erase(host_port);
+	/* für den fall dass es noch einen verbundenen client gibt löschen wir den nicht raus. client bricht sowieso mit connection error ab. wenn der host nicht mehr im wanted steht wird er nicht neu gestartet.
 	auto it=this->running.find(host_port);
 	if(it != this->running.end()) {
 		// autodelete thread -> nicht joinen. ~ProxyClientThread -> threadEnded() startet nicht neu weil host nicht mehr wanted
 		it->second->cancel(false);
 	}
+	*/
 }
 
 /**
