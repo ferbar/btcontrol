@@ -309,11 +309,21 @@ void AvahiPollThread::run() {
 	// buffer is malloced und wird im ~ gelöscht
 	while (getline(&buffer, &len, pipeStream) != -1) { // exit via pthread_cancel
 		std::string host = buffer;
-		if(!host.empty() && host.back() == '\n') {
+		if(!host.empty() && host.back() == '\n') { // \n am ende löschen
             host.pop_back();
         }
 		try {
-			commProxy.add(host);
+			if(host.size() > 1) {
+				if(host[0]=='+') {
+					commProxy.add(host.substr(1));
+				} else if(host[0]=='-') {
+					commProxy.remove(host.substr(1));
+				} else {
+					DEBUGF("AvahiPollThread::run: invalid line [%s]", host.c_str());
+				}
+			} else {
+				DEBUGF("AvahiPollThread::run: empty line");
+			}
 		} catch(std::exception &e) {
 	        ERRORF("AvahiPollThread::run() exception \"%s\" - add proxy client [%s] aborted", e.what(), host.c_str());
 		}
@@ -324,18 +334,22 @@ void CommProxy::add(const std::string &host_port)
 {
 	DEBUGF("CommProxy::add(%s)", host_port.c_str());
 	Lock lock(this->mutex);
+	if(this->wanted.count(host_port) > 0) {
+		DEBUGF("CommProxy::add key schon vorhanden");
+		return;
+	}
 	this->wanted.insert(host_port);
 	if(this->running.count(host_port) == 0) {
-
 		this->startThread(host_port, 0);
 	}
 }
 
-void CommProxy::remove(const std::string &host)
+void CommProxy::remove(const std::string &host_port)
 {
+	DEBUGF("CommProxy::remove(%s)", host_port.c_str());
 	Lock lock(this->mutex);
-	this->wanted.erase(host);
-	auto it=this->running.find(host);
+	this->wanted.erase(host_port);
+	auto it=this->running.find(host_port);
 	if(it != this->running.end()) {
 		// autodelete thread -> nicht joinen. ~ProxyClientThread -> threadEnded() startet nicht neu weil host nicht mehr wanted
 		it->second->cancel(false);
