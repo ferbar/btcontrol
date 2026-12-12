@@ -291,7 +291,7 @@ int main(int argc, char *argv[])
 	} catch(const char *e) {
 		ERRORF("exception %s",e);
 		exit(1);
-	} catch(std::runtime_error &e) {
+	} catch(std::exception &e) {
 		ERRORF("exception %s",e.what());
 	}
 
@@ -323,7 +323,7 @@ int main(int argc, char *argv[])
 			try {
 				DEBUGF("init SRCP");
 				hardware=new SRCP_Hardware();
-			} catch(std::runtime_error &e) {
+			} catch(std::exception &e) {
 				fprintf(stderr,"error connecting to erddcd (%s)\n", e.what());
 				
 				ERRORF("No hardware found ... terminating");
@@ -339,7 +339,7 @@ int main(int argc, char *argv[])
 	Server server(cfg_port, wsPort);
 	try {
 		server.run();
-	} catch(std::runtime_error &e) {
+	} catch(std::exception &e) {
 		ERRORF("exception: %s", e.what());
 	}
 

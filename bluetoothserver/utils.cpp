@@ -218,6 +218,8 @@ void utils::dumpBacktrace() {
 }
 #endif
 
+// nur für die klasse das original runtime_error verwenden. wenn das nicht geht dann klasse ans ende verschieben
+#pragma push_macro("runtime_error")
 #undef runtime_error
 std::RuntimeExceptionWithBacktrace::RuntimeExceptionWithBacktrace(const std::string &what) throw()
 	: std::runtime_error(what)
@@ -225,6 +227,7 @@ std::RuntimeExceptionWithBacktrace::RuntimeExceptionWithBacktrace(const std::str
 	printf("Error: %s\n", what.c_str());
 	utils::dumpBacktrace();
 }
+#pragma pop_macro("runtime_error")
 
 std::RuntimeExceptionWithBacktrace::~RuntimeExceptionWithBacktrace() throw ()
 {

@@ -167,7 +167,7 @@ static void *startCommThread(void *data)
 			forceRead=true;
 		}
 	}
-	} catch(std::runtime_error &e) {
+	} catch(std::exception &e) {
 		printf("X exception %s\n", e.what());
 		abort();
 	}
@@ -322,6 +322,7 @@ void USBDigispark::init(int devnr) {
 		usbDigispark=this;
 		void *startupData=NULL;
 		bzero(&commThread,sizeof(commThread));
+#warning auf Thread umbauen!
 		if(int rc=pthread_create(&commThread, NULL, startCommThread, (void *)startupData) != 0) {
 			printf("error creating new thread rc=%d\n",rc);
 			perror("error creating new thread ");
@@ -353,21 +354,6 @@ void USBDigispark::setPWM(int f_speed) {
 		sendCmd(buffer);
 		this->pwm=pwm;
 	}
-	/*
-	char *pos=buffer;
-	while(*pos != '\0') {
-		printf("W "ANSI_RED "%c" ANSI_DEFAULT " ",*pos);
-		// TODO: *pos == uint16_t wValue da könnt ma Mxx statt 4 bytes einzeln machen!
-		result = libusb_control_transfer(this->devHandle, (0x01 << 5), 0x09, 0, *pos, 0, 0, 1000);
-		//printf("Writing character \"%c\" to DigiSpark.\n", input[i]);
-		if(result < 0) {
-			printf("Error %i writing to USB device [pwm]\n", result);
-			throw "error writing to usb device";
-		}
-		pos++;
-    }
-	printf("\n");
-	*/
 	// TODO: return einlesen!
 }
 
@@ -379,20 +365,6 @@ void USBDigispark::setDir(unsigned char dir) {
 		sendCmd(buffer);
 		this->dir=dir;
 	}
-	/*
-	char *pos=buffer;
-	while(*pos != '\0') {
-		printf("W "ANSI_RED "%c" ANSI_DEFAULT " ",*pos);
-		result = libusb_control_transfer(this->devHandle, (0x01 << 5), 0x09, 0, *pos, 0, 0, 1000);
-		//printf("Writing character \"%c\" to DigiSpark.\n", input[i]);
-		if(result < 0) {
-			printf("Error %i writing to USB device\n", result);
-			throw "error writing to usb device [dir]";
-		}
-		pos++;
-    }
-	printf("\n");
-	*/
 	// TODO: return einlesen!
 }
 

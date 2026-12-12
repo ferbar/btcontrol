@@ -45,9 +45,9 @@ void *Thread::startupThread(void *ptr) {
 /*
 	} catch(const std::RuntimeExceptionWithBacktrace &e) {
 		ERRORF("?: Runtime Exception with Backtrace %s - client thread killed", e.what());
-*/
-	} catch(const std::runtime_error &e) {
+	} catch(const std::runtime_error &e) { // runtime_error ist von exception abgeleitet, brauchen wir nicht extra abfangen
 		ERRORF("%s: Runtime Exception \"%s\" - client thread killed", t->which(), e.what());
+*/
 #endif
 	} catch(const std::exception &e) {
 		ERRORF("%s: exception \"%s\" - client thread finished with an exception", t->which(), e.what());
