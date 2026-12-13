@@ -319,7 +319,7 @@ void Server::waitExit() {
 			break;
 		}
 		for (std::map<int,pthread_t>::iterator it=Server::clients.begin(); it!=Server::clients.end(); ++it) {
-			DEBUGF("%d:%lu",it->first,it->second);
+			DEBUGF("Server::waitExit() waiting for [%d] = %0lx",it->first,it->second);
 		}
 		sleep(1);
 	}
