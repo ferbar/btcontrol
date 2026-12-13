@@ -150,6 +150,10 @@ Makefile.config:
 btserver: Makefile.config fbtctl_message.o BTcommClient.o message_layout.o server.o tcpclient.o clientthread.o lokdef.o main.o srcp.o utils.o ParseExpr.o Thread.o USBPlatine.o CommProxy.o ControlClientThread.o remoteLokdef.o
 	${CPP} $(filter %.o, $+) ${LDFLAGS} -o btserver
 
+# Hilfsprogramm für den Hub: findet Loks per Avahi und meldet sie über die Pipe an den btserver (braucht libavahi-client-dev, nicht Teil von "all")
+btavahi: btavahi.cpp
+	${CPP} -std=gnu++11 -g -Wall $< -o $@ -lavahi-client -lavahi-common
+
 digispark_test: USBDigispark.cpp utils.o
 	${CPP} ${CFLAGS} ${LDFLAGS} $+ -DDIGISPARK_TEST -o digispark_test
 

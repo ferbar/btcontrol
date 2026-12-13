@@ -4,6 +4,7 @@
 *.FCStd1
 bluetoothserver/Makefile.config
 bluetoothserver/btserver
+bluetoothserver/btavahi
 bluetoothserver/zpp2zsp
 bluetoothserver/digispark_test
 bluetoothserver/conf/btserver.conf
