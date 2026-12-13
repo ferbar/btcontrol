@@ -370,7 +370,7 @@ void fillStruct(FBTCtlMessage &dst, const std::vector<MessageLayout> &children, 
 	if(obj.type != JsonValue::Object) fail(path + ": object expected, got " + typeName(obj.type));
 	// unbekannte felder -> fehler (tippfehler sofort sichtbar)
 	for(size_t i=0; i < obj.keys.size(); i++) {
-		if(topLevel && obj.keys[i] == "type") continue;
+		if(topLevel && obj.keys[i] == "_type") continue;
 		bool known=false;
 		for(std::vector<MessageLayout>::const_iterator it=children.begin(); it != children.end(); ++it)
 			if(it->name == obj.keys[i]) { known=true; break; }
@@ -428,9 +428,9 @@ std::string toJson(const FBTCtlMessage &msg)
 {
 	std::string name;
 	const MessageLayout &layout=getMessageLayout(msg.getType(), &name);
-	std::string out="{\"type\":";
+	std::string out="{\"_type\":";
 	appendQuoted(out, name);
-	bool first=false; // "type" steht schon drin
+	bool first=false; // "_type" steht schon drin
 	appendFields(out, msg, layout.childLayouts, name, name, first);
 	out+='}';
 	return out;
@@ -441,8 +441,8 @@ FBTCtlMessage fromJson(const std::string &json)
 	JsonParser parser(json);
 	JsonValue root=parser.parse();
 	if(root.type != JsonValue::Object) fail(std::string("message must be a json object, got ") + typeName(root.type));
-	const JsonValue *type=root.find("type");
-	if(!type || type->type != JsonValue::String) fail("field \"type\" (string) missing");
+	const JsonValue *type=root.find("_type");
+	if(!type || type->type != JsonValue::String) fail("field \"_type\" (string) missing");
 
 	const MessageLayout &layout=getMessageLayoutByName(type->str);
 	FBTCtlMessage msg(layout.type);
