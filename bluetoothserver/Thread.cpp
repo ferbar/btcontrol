@@ -69,7 +69,7 @@ void *Thread::startupThread(void *ptr) {
 	}
 	// Hint: tritt da jetzt ein pthread_cancel auf wird nicht mehr zamgeräumt!
 
-	NOTICEF("%s::[%0lx] startupThread done ====================================", t->which(), TO_LONG_FORMAT t->thread );
+	NOTICEF("%s::[%0lx] startupThread done =======================================", t->which(), TO_LONG_FORMAT t->thread );
 	t->exited=true;
 	if(t->autodelete) {
 		DEBUGF("deleting object %p", t);
