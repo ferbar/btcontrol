@@ -142,7 +142,7 @@ FBTCtlMessage CommProxy::proxyMessage(FBTCtlMessage &cmd)
 	} else if(cmd.isType("GETLOCOS")) {
 		// im clientthread wird bei GETLOCOS proxy.addGetLocos aufgerufen
 		DEBUGF("skipping GETLOCOS");
-	} else if(cmd.hasKey("addr")) {
+	} else if(cmd.hasKey("addr") && cmd["addr"].getType() == MessageLayout::INT) { // BTPUSH hat auch "addr" aber nicht int
 		int addr=cmd["addr"].getIntVal();
 		Lock lock(this->mutex);
 		if(cmd.isType("GETFUNCTIONS") || cmd.isType("POM") ) { // die commands sollen nicht MULTI abschalten
@@ -158,11 +158,12 @@ FBTCtlMessage CommProxy::proxyMessage(FBTCtlMessage &cmd)
 				// 1 == timeout
 				FBTCtlMessage reply = t->queryWaitReply(cmd, 1);
 				if(cmd.isType("GETFUNCTIONS")) {
+					// erstes init beim connect:
 					t->lokdef[0].nFunc=reply["info"].getArraySize();
 				} else if(cmd.isType("POM") ) {
 				} else {
 					this->controlling_MULTI=false; //sollte nur bei ACC BREAK STROP DIR gesetzt werden
-					this->proxiedAddr.push_back(addr);
+					this->proxiedAddr[addr]=it->first;
 				}
 				return reply;
 
@@ -173,10 +174,10 @@ FBTCtlMessage CommProxy::proxyMessage(FBTCtlMessage &cmd)
 		this->controlling_MULTI=true;
 		this->proxiedAddr.clear();
 		FBTCtlMessage &list=cmd["list"];
-		this->forEachLocked([this, &list, &cmd](ProxyClientThread *t) {
+		this->forEachLocked([this, &list, &cmd](const std::string &host_port, ProxyClientThread *t) {
 			for(auto it=list.begin(); it != list.end(); ++it) {
 				if(t->lokdef[0].addr == it->operator[]("addr").getIntVal()) {
-					this->proxiedAddr.push_back(t->lokdef[0].addr);
+					this->proxiedAddr[t->lokdef[0].addr]=host_port;
 					FBTCtlMessage proxiedCmd=cmd.deepCopy();
 					FBTCtlMessage newAddrList;
 					newAddrList[0]["addr"]=t->lokdef[0].addr;
@@ -208,7 +209,7 @@ void CommProxy::addGetLocos(FBTCtlMessage &reply)
 		return;
 	}
 	int i=reply["info"].getArraySize();
-	this->forEachLocked([&i,&reply](ProxyClientThread *t) {
+	this->forEachLocked([&i,&reply](const std::string &host_port, ProxyClientThread *t) {
 		int j=0;
 		reply["info"][i]["addr"]=t->lokdef[j].addr;
 		reply["info"][i]["name"]=t->lokdef[j].name;
@@ -266,22 +267,32 @@ void CommProxy::setLokStatus(FBTCtlMessage &reply)
 
 	int n=reply["info"].getArraySize();
 
+#warning TODO: beim 1. mal alle senden, sonst nur änderungen
+
 	// wenn xxx_MULTI gesendet wird dann antworten wir mit der geschwindigkeit von der lokalen lok
 	if(this->controlling_MULTI) {
-		for(int addr : this->proxiedAddr) {
-#warning FIXME: func aus der lok auslesen t->lokdef[0]
-			setLokStatus1(reply, n, addr, ::lokdef, getAddrIndex(this->leadAddr), &lokdef[0]);
-			n++;
+		Lock lock_proxiedAddr(this->mutex);
+		for(const auto &pair : this->proxiedAddr) {
+			// check ob die nicht schon ausgeflogen sind, nur zur sicherheit ...
+			int addr=pair.first;
+			const std::string &host_port=pair.second;
+			auto it = this->running.find(host_port);
+			if(it != this->running.end()) {
+				ProxyClientThread *t=it->second;
+				setLokStatus1(reply, n, addr, ::lokdef, /*addrindex im lokdef*/ getAddrIndex(this->leadAddr), /* lokdef*/ &t->lokdef[0]);
+				n++;
+			}
 		}
 	} else { // einzelne lok steuern
 		// welcher thread isses? wenn die lokale lok gesteuert wird dann ist proxiedAddr eh leer
-		for(int addr : this->proxiedAddr) {
-			this->forEachLocked([&n, addr, &reply](ProxyClientThread *t) {
-				if(t->lokdef[0].addr == addr) {
-					setLokStatus1(reply, n, addr, t->lokdef, 0, &t->lokdef[0]);
-					n++;
-				}
-			});
+		Lock lock_proxiedAddr(this->mutex);
+		if(this->proxiedAddr.size() == 0) {
+			DEBUGF("CommProxy::setLokStatus keine geproxiete lok");
+		} else if(this->proxiedAddr.size() == 1) {
+			ProxyClientThread *t=this->running[this->proxiedAddr.begin()->second];
+			setLokStatus1(reply, n, this->proxiedAddr.begin()->first, t->lokdef, 0, &t->lokdef[0]);
+		} else {
+			ERRORF("CommProxy::setLokStatus controlling single and this->proxiedAddr.size() > 1");
 		}
 	}
 }
@@ -413,12 +424,12 @@ void CommProxy::threadEnded(ProxyClientThread *t)
 	}
 }
 
-void CommProxy::forEachLocked(const std::function<void(ProxyClientThread *)> &f)
+void CommProxy::forEachLocked(const std::function<void(const std::string&, ProxyClientThread *)> &f)
 {
 	Lock lock(this->mutex);
 	for(auto &e : this->running) {
 		if(!e.second->isInitialized()) continue; // lokdef noch nicht geladen
-		f(e.second);
+		f(e.first, e.second);
 	}
 }
 

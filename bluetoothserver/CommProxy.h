@@ -54,17 +54,22 @@ public:
 	 * Der Lock wird die ganze Zeit gehalten: der Zeiger ist nur innerhalb von f gültig (nicht merken!)
 	 * und f darf keine ProxyRegistry Methode aufrufen (Deadlock).
 	 */
-	void forEachLocked(const std::function<void(ProxyClientThread *)> &f);
+	void forEachLocked(const std::function<void(const std::string &host_port, ProxyClientThread *)> &f);
 
 private:
 	void startThread(const std::string &host_port, int attempt); // mutex muss gehalten werden
 	// mutex für running und wanted
 	Mutex mutex;
+	/// laufende threads
 	std::map<std::string, ProxyClientThread *> running;
+	/// welche threads sollten laufen (werden über die pipe reingeschrieben und wieder rausgelöscht)
 	std::set<std::string> wanted;
+	/// war das letzte command ein _MULTI command?
 	bool controlling_MULTI=false;
 	int leadAddr=0;
-	std::vector<int> proxiedAddr;
+	/// address -> host mapping nachdem commands (single oder multi gesendet wurden)
+	std::map<int,std::string> proxiedAddr;
+	/// der lauscht auf der pipe und wartet auf +/-hostname:port
 	AvahiPollThread avahiPollThread;
 
 	bool enabled=false;
