@@ -5,8 +5,8 @@ Browser-Steuerung für den btserver (bluetoothserver). Der Browser redet mit dem
 
 Eine WebSocket-Nachricht ist ein JSON text frame mit denselben Messages/Feldern wie in `bluetoothserver/protocol.dat`:
 
-    -> {"type":"ACC","addr":3}
-    <- {"type":"STATUS_REPLY","info":[{"addr":3,"speed":5,"functions":9}]}
+    -> {"_type":"ACC","addr":3}
+    <- {"_type":"STATUS_REPLY","info":[{"addr":3,"speed":5,"functions":9}]}
 
 `I` = Zahl, `S` = String (utf-8), `A{..}` = Array von Objekten, `GETIMAGE_REPLY.img` ist base64. Der Server schickt als
 erstes `HELO`, danach genau eine Antwort pro Command. Bei einer ungültigen Nachricht schließt der Server mit Code 1007

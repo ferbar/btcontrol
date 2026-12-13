@@ -1,5 +1,5 @@
 // WebSocket-Transport für btcontrol: jede Nachricht ist ein JSON text frame
-//   {"type":"ACC","addr":3}  ->  {"type":"STATUS_REPLY","info":[{"addr":3,"speed":5,"functions":9}]}
+//   {"_type":"ACC","addr":3}  ->  {"_type":"STATUS_REPLY","info":[{"addr":3,"speed":5,"functions":9}]}
 // Namen und Felder wie in bluetoothserver/protocol.dat. Binäre Felder (GETIMAGE_REPLY.img) sind base64.
 
 export class BtSocket {
@@ -20,7 +20,7 @@ export class BtSocket {
       this._waiting.push({
         resolve: (helo) => {
           this.helo = helo;
-          if (helo.type !== 'HELO') return reject(new Error('erste message ist ' + helo.type));
+          if (helo._type !== 'HELO') return reject(new Error('erste message ist ' + helo._type));
           resolve(helo);
         },
         reject,
@@ -41,7 +41,7 @@ export class BtSocket {
     });
   }
 
-  send(type, fields) { this.ws.send(JSON.stringify({ type, ...fields })); }
+  send(type, fields) { this.ws.send(JSON.stringify({ _type: type, ...fields })); }
 
   /** command schicken + auf die (genau eine) Antwort warten */
   request(type, fields) {

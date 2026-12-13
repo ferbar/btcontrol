@@ -151,6 +151,7 @@
   <div class="dlg">
     <div class="row"><h2 id="menuTitle">Menü</h2><button id="menuClose" class="icon" data-close aria-label="Schließen">✕</button></div>
     <button id="miLoco" data-dlg="locoDlg" disabled>Lokauswahl</button>
+    <button id="miPush" data-dlg="pushDlg" disabled>Mit anderer Lok verbinden</button>
     <button id="fsBtn" hidden>Vollbild</button>
     <button id="miSettings" data-dlg="settingsDlg" disabled>Lok-Einstellungen</button>
     <button data-dlg="aboutDlg">About</button>
@@ -163,6 +164,25 @@
     <div id="locoList"></div>
     <p id="locoHint" class="muted" hidden></p>
     <button id="locoPick" class="primary" hidden>Auswählen</button>
+  </div>
+</dialog>
+
+<dialog id="pushDlg" aria-labelledby="pushTitle">
+  <div class="dlg">
+    <div class="row"><button class="icon" data-back aria-label="Zurück">←</button><h2 id="pushTitle">Mit anderer Lok verbinden</h2><button class="icon" data-close aria-label="Schließen">✕</button></div>
+    <p class="muted">Diese Lok wechselt in das WLAN der gewählten Lok. Die Verbindung zu diesem Gerät bricht dabei ab.</p>
+    <div id="pushList"></div>
+    <p id="pushMsg" class="muted" hidden></p>
+    <button id="pushGo" class="primary" hidden>Verbinden</button>
+    <button id="pushRescan">Neu suchen</button>
+  </div>
+</dialog>
+
+<dialog id="lostDlg" aria-labelledby="lostTitle">
+  <div class="dlg">
+    <div class="row"><h2 id="lostTitle">Verbindung verloren</h2></div>
+    <p id="lostText">Bitte mit dem WLAN der neuen Lok verbinden.</p>
+    <button class="primary" data-close>OK</button>
   </div>
 </dialog>
 
@@ -238,12 +258,13 @@ function setStatus(text, isErr = false) {
 }
 
 // ---- Menü: Hauptmenü + Unterdialoge (immer nur einer offen) ----
-const DIALOGS = ['menu', 'locoDlg', 'settingsDlg', 'aboutDlg'];
+const DIALOGS = ['menu', 'locoDlg', 'pushDlg', 'settingsDlg', 'aboutDlg'];
 function openDlg(id) {
   for (const d of DIALOGS) if ($(d).open) $(d).close();
   if (id === 'locoDlg') { picked = []; buildLocoList(); refreshLocos(); }   // sofort mit der bekannten Liste öffnen, dann neu holen
   if (id === 'settingsDlg') $('setNone').hidden = !($('volRow').hidden && $('infoBat').hidden);
   $(id).showModal();
+  if (id === 'pushDlg') scanLokWifis();                   // erst nach dem Öffnen (die Suche läuft nur solange der Dialog offen ist)
 }
 for (const d of DIALOGS) $(d).addEventListener('click', (e) => { if (e.target === $(d)) $(d).close(); });   // klick auf den Hintergrund
 for (const b of document.querySelectorAll('[data-dlg]')) b.addEventListener('click', () => openDlg(b.dataset.dlg));
@@ -277,7 +298,8 @@ function setConnectedUi(on) {
     $('infoServer').textContent = '–';
     $('volRow').hidden = true;
   }
-  $('miLoco').disabled = $('miSettings').disabled = !on;
+  online = on;
+  $('miLoco').disabled = $('miPush').disabled = $('miSettings').disabled = !on;
 }
 
 // ---- Status vom Server (STATUS_REPLY.info[]) ----
@@ -314,7 +336,7 @@ async function cmd(name, fields) {
   if (!bt) return;
   try {
     const r = await bt.request(name, fields);
-    if (r.type === 'STATUS_REPLY') applyStatus(r.info);
+    if (r._type === 'STATUS_REPLY') applyStatus(r.info);
     return r;
   } catch (e) {
     // Verbindung weg -> onclose räumt auf
@@ -365,12 +387,12 @@ async function refreshBat() {
   if (!l) return;
   if (batCv === null) {
     const r = await cmd('POM', { addr: l.addr, cv: CV_CV_BAT, value: -1 });
-    if (loco !== l || !r || r.type !== 'POM_REPLY') return;
+    if (loco !== l || !r || r._type !== 'POM_REPLY') return;
     batCv = r.value > 0 ? r.value : -1;
   }
   if (batCv < 0) return;
   const r = await cmd('POM', { addr: l.addr, cv: batCv, value: -1 });
-  if (loco !== l || !r || r.type !== 'POM_REPLY') return;
+  if (loco !== l || !r || r._type !== 'POM_REPLY') return;
   setBattery(r.value);
 }
 
@@ -428,9 +450,9 @@ async function loadVolume() {
   const l = loco;
   if (!l) return;
   const r1 = await cmd('POM', { addr: l.addr, cv: CV_CV_SOUND_VOL, value: -1 });
-  if (loco !== l || !r1 || r1.type !== 'POM_REPLY' || r1.value <= 0) return;
+  if (loco !== l || !r1 || r1._type !== 'POM_REPLY' || r1.value <= 0) return;
   const r2 = await cmd('POM', { addr: l.addr, cv: r1.value, value: -1 });
-  if (loco !== l || !r2 || r2.type !== 'POM_REPLY' || r2.value < 0) return;
+  if (loco !== l || !r2 || r2._type !== 'POM_REPLY' || r2.value < 0) return;
   volCv = r1.value;
   $('vol').value = r2.value;
   $('volVal').textContent = volText(r2.value);
@@ -582,6 +604,99 @@ function buildLocoList() {
 }
 $('locoPick').addEventListener('click', () => { selectLocos(picked); $('locoDlg').close(); });
 
+// ---- Mit anderer Lok verbinden: BTSCAN (Liste der WLANs/Loks) -> BTPUSH (diese Lok wechselt ins WLAN der gewählten Lok) ----
+// Beim Scan kann die Verbindung kurz abreißen (WLAN-Karte scannt, der AP ist solange weg): dann wartet der Dialog auf den
+// automatischen Reconnect und fragt noch einmal. BTPUSH trennt die Verbindung absichtlich -> lostDlg statt "neuer Versuch".
+let online = false, pushPicked = null, pushExpectDrop = null, scanRun = 0;
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const isMoving = () => group.some((g) => Math.abs((known.get(g.addr) || {}).speed || 0) > 1);   // speed +-1 = Stillstand
+function pushMsg(text) { $('pushMsg').textContent = text; $('pushMsg').hidden = !text; }
+function pushSetPick(item) {
+  pushPicked = item;
+  $('pushGo').hidden = !item;
+  if (item) $('pushGo').textContent = `Mit ${item.name} verbinden`;
+}
+function buildPushList(items) {
+  pushSetPick(null);
+  $('pushList').replaceChildren(...items.map((it) => {
+    const row = document.createElement('label');
+    row.className = 'opt';
+    const radio = document.createElement('input');
+    radio.type = 'radio';
+    radio.name = 'pushTarget';
+    radio.addEventListener('change', () => pushSetPick(it));
+    const name = document.createElement('span');
+    name.textContent = it.name === it.addr ? it.name : `${it.name} (${it.addr})`;
+    row.append(radio, name);
+    return row;
+  }));
+  pushMsg(items.length ? '' : 'Keine Lok gefunden.');
+}
+async function scanLokWifis() {
+  const run = ++scanRun;                                   // nur der letzte Aufruf darf die Liste setzen
+  $('pushList').replaceChildren();
+  pushSetPick(null);
+  $('pushRescan').disabled = true;
+  if (isMoving()) {                                        // WLAN-Wechsel/Scan nur im Stand (Verbindung kann abbrechen -> Notstop)
+    pushMsg('Bitte erst anhalten: beim Wechseln kann die Verbindung abbrechen (Notstop).');
+    $('pushRescan').disabled = false;
+    return;
+  }
+  pushMsg('suche …');
+  for (let tries = 0; tries < 40 && run === scanRun && $('pushDlg').open; tries++) {
+    if (!online) {                                         // Verbindung weg (z.B. wegen Scan): auf den Reconnect warten
+      pushMsg('Verbindung unterbrochen, warte auf Wiederverbindung …');
+      await sleep(1000);
+      continue;
+    }
+    const b = bt;
+    try {
+      const r = await b.request('BTSCAN');
+      if (run !== scanRun) return;
+      buildPushList(r.info);
+      $('pushRescan').disabled = false;
+      return;
+    } catch (_) {                                          // Verbindung während der Suche abgerissen -> nochmal
+      if (run !== scanRun) return;
+      pushMsg('Verbindung unterbrochen, warte auf Wiederverbindung …');
+      await sleep(1000);
+    }
+  }
+  if (run === scanRun) { pushMsg('Keine Antwort von der Lok.'); $('pushRescan').disabled = false; }
+}
+$('pushRescan').addEventListener('click', scanLokWifis);
+$('pushGo').addEventListener('click', async () => {
+  const target = pushPicked;
+  if (!target || !online || isMoving()) return;
+  $('pushGo').disabled = $('pushRescan').disabled = true;
+  pushMsg(`Wechsle zu ${target.name} …`);
+  pushExpectDrop = target;
+  let rc = 1;
+  try {
+    rc = (await bt.request('BTPUSH', { addr: target.addr, type: 0 })).rc;
+  } catch (_) { /* Verbindung ist schon weg bevor die Antwort kam: erwartet, lostDlg kommt aus onclose */ }
+  if (rc === 0) {                                          // Lok hat den Wechsel abgelehnt
+    pushExpectDrop = null;
+    pushMsg('Die Lok kann nicht zu ' + target.name + ' wechseln.');
+    $('pushGo').disabled = $('pushRescan').disabled = false;
+    return;
+  }
+  setTimeout(() => {                                       // die Verbindung sollte jetzt abreißen
+    if (pushExpectDrop === target && online) {
+      pushExpectDrop = null;
+      pushMsg('Die Verbindung wurde nicht getrennt – der Wechsel hat vermutlich nicht geklappt.');
+      $('pushGo').disabled = $('pushRescan').disabled = false;
+    }
+  }, 45000);
+});
+function showLost(target) {
+  $('lostText').textContent = `Die Lok wechselt in das WLAN von ${target.name}. ` +
+    'Bitte verbinde dein Gerät mit dem WLAN der neuen Lok, die Seite verbindet sich dann automatisch.';
+  for (const d of DIALOGS) if ($(d).open) $(d).close();
+  $('pushGo').disabled = $('pushRescan').disabled = false;
+  if (!$('lostDlg').open) $('lostDlg').showModal();
+}
+
 // ---- Verbinden: automatisch beim Laden, bei Verbindungsverlust nach RETRY_MS neu ----
 // ---- Reconnects + Grund vom letzten Abbruch (Info-Box) ----
 // Der Browser sagt uns beim Schließen nur: code, reason (nur wenn der Server einen Close-Frame mit Begründung schickt)
@@ -620,6 +735,7 @@ async function connect() {
       if (bt !== mine) return;
       recordClose(e);
       cleanup();
+      if (pushExpectDrop) { const t = pushExpectDrop; pushExpectDrop = null; showLost(t); }   // absichtlich getrennt (BTPUSH)
       retryLater('Verbindung getrennt' + (e && e.reason ? ': ' + e.reason : ''));
     };
     const helo = await bt.connect();                       // wartet auf HELO vom Server
@@ -629,6 +745,7 @@ async function connect() {
     $('infoReconnects').textContent = reconnects;
     $('infoServer').textContent = `${helo.name} (v${helo.version})`;
     setConnectedUi(true);
+    if ($('lostDlg').open) $('lostDlg').close();
 
     const locos = await bt.request('GETLOCOS');
     if (!locos.info.length) throw new Error('keine Lok definiert (lokdef.csv)');
