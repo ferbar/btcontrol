@@ -235,8 +235,10 @@ static void *phoneClient(void *data)
 			client.run();
 			NOTICEF("%d: client.run() done", startupData->clientID);
 		}
+/* alles auf throw exception... umgestellt
 	} catch(const char *e) {
 		ERRORF("%d: exception \"%s\" - client thread killed", startupData->clientID, e);
+*/
 	} catch(std::RuntimeExceptionWithBacktrace &e) {
 		ERRORF("%d: Runtime Exception \"%s\" - client thread killed", startupData->clientID, e.what());
 	} catch(std::exception &e) {
