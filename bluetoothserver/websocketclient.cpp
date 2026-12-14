@@ -32,7 +32,7 @@ std::string WebSocketClient::acceptKey(const std::string &clientKey)
 	return base64Encode(digest, sizeof(digest));
 }
 
-WebSocketClient::WebSocketClient(int so) : TCPClient(so)
+WebSocketClient::WebSocketClient(int so) : TCPClient(so, TCPClient::TCP)
 {
 
 }
