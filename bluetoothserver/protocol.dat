@@ -7,6 +7,10 @@
 
 # erste Message vom server -> client
 # TODO: bei Protokoll Änderung jedem Command eine ID geben z.b. 1:HELO und nach der Versionsnummer gehen
+# TODO: SET_SPEED CMD für absolute geschwindigkeit
+# TODO: ERROR (jetzt 255)
+# TODO: BTSCAN in SCAN umbenennen und type:I als parameter angeben
+# TODO: irgendwas um einen key/value raufzuladen?
 HELO=protohash:I,name:S,version:S
 HELO_ERR=protohash:I,doupdate:I
 
