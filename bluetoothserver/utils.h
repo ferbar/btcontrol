@@ -3,6 +3,7 @@
 
 #include <string>
 #include <sstream>
+#include <vector>
 #include <map>
 #include "RuntimeExceptionWithBacktrace.h"
 
@@ -167,5 +168,9 @@ extern unsigned long millis();
 #endif
 
 std::pair<std::string, int> splitHostPort(const std::string& host_port);
+
+#ifndef ESP32
+std::vector<std::string> execCommand(const char* cmd);
+#endif
 
 #endif // utils.h

@@ -462,3 +462,29 @@ std::pair<std::string, int> splitHostPort(const std::string& host_port) {
     return std::make_pair(host_port.substr(0, pos), std::stoi(host_port.substr(pos + 1)));
 }
 
+#ifndef ESP32
+std::vector<std::string> execCommand(const char* cmd)
+{
+	char buffer[256];
+	std::vector<std::string> lines;
+
+	std::unique_ptr<FILE, int(*)(FILE*)> pipe(popen(cmd, "r"), pclose);
+
+	if (!pipe) {
+		throw std::runtime_error("popen() fehlgeschlagen!");
+	}
+
+	while (fgets(buffer, sizeof(buffer), pipe.get()) != nullptr) {
+
+		std::string line(buffer);
+
+		// Zeilenumbrüche (\n / \r) am Ende sauber entfernen
+		while (!line.empty() && (line.back() == '\n' || line.back() == '\r')) {
+			line.pop_back();
+		}
+		lines.push_back(line);
+	}
+
+	return lines;
+}
+#endif
