@@ -487,4 +487,18 @@ std::vector<std::string> execCommand(const char* cmd)
 
 	return lines;
 }
+
+std::string escapeShellArg(const std::string& arg) {
+    std::string escaped = "'";
+    for (char c : arg) {
+        if (c == '\'') {
+            escaped += "'\\''";
+        } else {
+            escaped += c;
+        }
+    }
+    escaped += "'";
+    return escaped;
+}
+
 #endif

@@ -171,6 +171,7 @@ std::pair<std::string, int> splitHostPort(const std::string& host_port);
 
 #ifndef ESP32
 std::vector<std::string> execCommand(const char* cmd);
+std::string escapeShellArg(const std::string& arg);
 #endif
 
 #endif // utils.h
