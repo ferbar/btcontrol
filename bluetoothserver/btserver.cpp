@@ -112,9 +112,8 @@ BTServer::BTServer(int rc_channel)
  * wartet auf eine connection
  * @return FD zu einem filehandle, -1 on error
  */
-int BTServer::accept(bool &useWSProtocol)
+int BTServer::acceptBT()
 {
-	useWSProtocol=false;
 	// struct rfcomm_dev_req req;
 	struct sockaddr_rc laddr,raddr;
 	char dst[18];

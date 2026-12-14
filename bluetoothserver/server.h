@@ -17,7 +17,7 @@ public:
 	/// @param wsPort port für Browser Clients (WebSocket + JSON), 0 = aus
 	Server(int port, int wsPort=0);
 	virtual ~Server() {this->close(); };
-	virtual int accept(bool &useWSProtocol);
+	virtual int accept(bool &useWSProtocol, bool &isBluetooth);
 	void run();
 	static void setExit();
 	static void waitExit();
@@ -42,6 +42,7 @@ struct startupdata_t {
 	int clientID;
 	int so;
 	bool ws; // verbindung kam am websocket port -> WScommClient (json) statt BTcommClient
+	bool isBluetooth;
 };
 
 #endif

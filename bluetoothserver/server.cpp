@@ -112,7 +112,7 @@ Server::Server(int port, int wsPort)
 #endif
 }
  
-int Server::accept(bool &useWSProtocol)
+int Server::accept(bool &useWSProtocol, bool &isBluetooth)
 {
 	// assert(this->bt_so > 0); - keine BT hardware -> this->bt_so < 0
 	assert(this->tcp_so > 0); // FD_SET mit -1 macht was hin
@@ -139,9 +139,11 @@ int Server::accept(bool &useWSProtocol)
 #ifdef INCL_BT
 	if(this->bt_so > 0 && FD_ISSET(this->bt_so,&fd)) {
 		NOTICEF("bt connection");
-		return BTServer::accept(useWSProtocol);
+		isBluetooth=true;
+		return BTServer::acceptBT();
 	} else
 #endif
+	isBluetooth=false;
 	if(FD_ISSET(this->tcp_so,&fd)) {
 		useWSProtocol=false;
 		NOTICEF("tcp connection (%d)", this->tcp_so);
@@ -215,7 +217,7 @@ static ProtocolClient *createProtocolClient(const startupdata_t *startupData)
 		return new WScommClient(cfg_tcpTimeout, ws, true);
 	}
 #endif
-	return new BTcommClient(cfg_tcpTimeout, new TCPClient(startupData->so), true);
+	return new BTcommClient(cfg_tcpTimeout, new TCPClient(startupData->so, startupData->isBluetooth? TCPClient::BT : TCPClient::TCP), true);
 }
 
 /**
@@ -262,7 +264,8 @@ void Server::run()
 	Server::isrunning=true;
 	while(1) {
 		bool useWSProtocol;
-		int nsk = this->accept(useWSProtocol);
+		bool isBluetooth;
+		int nsk = this->accept(useWSProtocol, isBluetooth);
 		if(nsk < 0) { // fehler, kann auch z.b. interrupted system call sein
 			if(this->exit) {
 				Server::isrunning=false;
@@ -274,6 +277,7 @@ void Server::run()
 		startupdata_t *startupData=(startupdata_t*) calloc(sizeof(startupdata_t),1);
 		startupData->clientID=this->clientID_counter++;
 		startupData->so=nsk;
+		startupData->isBluetooth=isBluetooth;
 		startupData->ws=useWSProtocol;
 		pthread_t &newThread=Server::clients[startupData->clientID];
 		bzero(&newThread,sizeof(newThread));
