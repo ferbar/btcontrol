@@ -134,6 +134,7 @@ void ClientThread::run()
 	bzero(lastStatus, sizeof(lastStatus));
 	for(int i=0; i <= nLokdef; i++) { lastStatus[i].func=-1; }
 	bool changedAddrIndex[nLokdef+1];
+	#warning: drüber nachdenken obs nicht einfacher wäre beim 1. connect den kompletten status zu schicken? dann bräuche der client nicht func/speed aus GETFUNCTIONS nehmen
 	for(int i=0; i <= nLokdef; i++) { changedAddrIndex[i] = false; }
 
 
@@ -388,24 +389,53 @@ continue;
 				int doupdate=cmd["doupdate"].getIntVal();
 				ERRORF("hash=%d (me:%d), doupdate=%d",protohash,messageLayouts.protocolHash,doupdate);
 				this->sendClientUpdate(NOT_SET);
-#ifdef INCL_BT
 			} else if(cmd.isType("BTSCAN")) { // liste mit eingetragenen loks abrufen, format: <name>;<adresse>;...\n
-				FBTCtlMessage reply(messageTypeID("BTSCAN_REPLY"));
-				BTUtils::BTScan(this->protocol->getRemoteAddr().c_str(), reply);
-				// reply.dump();
-				this->protocol->sendMessage(reply);
-			} else if(cmd.isType("BTPUSH")) { // sendUpdate
-				DEBUGF("BTPUSH ---------------------------------------------------");
-				FBTCtlMessage reply(messageTypeID("BTPUSH_REPLY"));
-				std::string addr=cmd["addr"].getStringVal();
-				// TODO: ussppush oder gammu push 
-				// int type=cmd["type"].getIntVal();
-				this->sendClientUpdate(addr);
-
-				// reply.dump();
-				reply["rc"]=1;
-				this->protocol->sendMessage(reply);
+#ifdef INCL_BT
+				if(this->protocol->client->getType() == TCPClient::BT) {
+					FBTCtlMessage reply(messageTypeID("BTSCAN_REPLY"));
+					BTUtils::BTScan(this->protocol->getRemoteAddr().c_str(), reply);
+					// reply.dump();
+					this->protocol->sendMessage(reply);
+				} else
 #endif
+				{
+					// const char *cmd="iw dev ap0 scan freq 2412 2417 2422 2427 2432 2437 2442 2447 2452 2457 2462 2467 2472 | grep -Po '^\\s*SSID: \\K.+'";
+					const char *cmd="./wifi_scan.sh";
+					std::vector<std::string> lines=execCommand(cmd);
+					std::set<std::string> uniqueSsids(lines.begin(), lines.end());
+					FBTCtlMessage reply(messageTypeID("BTSCAN_REPLY"));
+					int n=0;
+					reply["info"]=FBTCtlMessage(MessageLayout::ARRAY); // feld anlegen damits immer da ist
+					for(const auto &ssid : uniqueSsids) {
+						DEBUGF("SSID: %s", ssid.c_str());
+						reply["info"][n]["addr"]=utils::format("%d", n);
+						reply["info"][n]["name"]=ssid;
+					}
+					DEBUGF("returning");
+					reply.dump();
+					this->protocol->sendMessage(reply);
+
+				}
+			} else if(cmd.isType("BTPUSH")) { // sendUpdate
+#ifdef INCL_BT
+				if(this->protocol->client->getType() == TCPClient::BT) {
+					DEBUGF("BTPUSH ---------------------------------------------------");
+					FBTCtlMessage reply(messageTypeID("BTPUSH_REPLY"));
+					std::string addr=cmd["addr"].getStringVal();
+					// TODO: ussppush oder gammu push 
+					// int type=cmd["type"].getIntVal();
+					this->sendClientUpdate(addr);
+
+					// reply.dump();
+					reply["rc"]=1;
+					this->protocol->sendMessage(reply);
+				} else
+#endif
+				{
+					std::string wifi=cmd["addr"].getStringVal();
+					std::string cmd="./wifi_connect.sh "+escapeShellArg(wifi);
+					std::vector<std::string> lines=execCommand(cmd.c_str());
+				}
 			} else {
 				ERRORF("/%d:----------------- invalid/unimplemented command (%d,%s)------------------------",
 					this->protocol->msgNum, cmd.getType(), messageTypeName(cmd.getType()).c_str());

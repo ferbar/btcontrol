@@ -32,6 +32,8 @@ public:
 	static int numClients;
 
 	ProtocolClient *protocol=NULL;
+	/// mit einem bt gerät verbunden
+	bool isBluetooth();
 };
 
 #endif
