@@ -5,6 +5,7 @@
 
 class ClientStream {
 public:
+	enum Type { TCP, BT };
 	virtual ~ClientStream() {};
 	virtual void close()=0;
 	virtual void readSelect(int timeout)=0;
@@ -17,6 +18,7 @@ public:
 
 	virtual bool isConnected()=0;
 
+	virtual Type getType()=0;
 private:
 };
 

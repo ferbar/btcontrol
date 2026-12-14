@@ -50,11 +50,11 @@
 
 #define TAG "TCPClient"
 
-TCPClient::TCPClient(int so) : so(so) {
+TCPClient::TCPClient(int so, Type type) : so(so), type(type) {
 	NOTICEF("TCPClient::TCPClient(so: %d), remote addr: %s", this->so, this->getRemoteAddr().c_str());
 }
 
-TCPClient::TCPClient(const char *host, int port) : so(0) {
+TCPClient::TCPClient(const char *host, int port) : so(0), type(TCP) {
 	NOTICEF("TCPClient::TCPClient(%s, %d)", host, port);
 	this->connect(host, port);
 }
@@ -104,6 +104,7 @@ TCPClient::~TCPClient()
 void TCPClient::connect(const char *host, int port)
 {
 	DEBUGF("TCPClient::connect(%s:%d)", host, port);
+	this->type=TCP;
 	struct hostent *ServerHost;
 	struct sockaddr_in socketAddr;
 	bzero(&socketAddr,sizeof(socketAddr));

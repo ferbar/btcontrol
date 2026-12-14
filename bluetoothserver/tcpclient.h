@@ -7,7 +7,7 @@
 class TCPClient : public ClientStream {
 public:
 	TCPClient(const char *host, int port);
-	TCPClient(int so);
+	TCPClient(int so, Type type);
 	virtual ~TCPClient();
 	virtual void connect(const char *hostr, int port);
 	virtual void close();
@@ -21,8 +21,10 @@ public:
 
 	virtual bool isConnected() { return this->so >= 0; } ;
 
+	virtual Type getType() { return this->type; }
 private:
 	int so;
+	Type type;
 };
 
 #endif
