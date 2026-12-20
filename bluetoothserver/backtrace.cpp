@@ -6,6 +6,7 @@
 #include <cctype>
 #include <algorithm>
 #include <string.h>
+#include <unistd.h>
 
 #include "utils.h"
 
@@ -18,6 +19,7 @@
 	#include <execinfo.h>
 	// fürs demangle:
 	#include <cxxabi.h>
+	#include <dlfcn.h>
 #endif
 
 // fürs catch all
