@@ -213,6 +213,10 @@
       <dt>Reconnects</dt><dd id="infoReconnects">0</dd>
       <dt>Letzter Abbruch</dt><dd id="infoLastClose">–</dd>
     </dl>
+    <div id="proxyBox" hidden>
+      <h3>Loks über Proxy</h3>
+      <ul id="proxyList"></ul>
+    </div>
   </div>
 </dialog>
 
@@ -266,7 +270,8 @@ function openDlg(id) {
   if (id === 'locoDlg') { picked = []; buildLocoList(); refreshLocos(); }   // sofort mit der bekannten Liste öffnen, dann neu holen
   if (id === 'settingsDlg') $('setNone').hidden = !($('volRow').hidden && $('infoBat').hidden);
   $(id).showModal();
-  if (id === 'pushDlg') scanLokWifis();                   // erst nach dem Öffnen (die Suche läuft nur solange der Dialog offen ist)
+  if (id === 'pushDlg') scanLokWifis();
+  if (id === 'aboutDlg') loadProxyLoks();                   // erst nach dem Öffnen (die Suche läuft nur solange der Dialog offen ist)
 }
 for (const d of DIALOGS) $(d).addEventListener('click', (e) => { if (e.target === $(d)) $(d).close(); });   // klick auf den Hintergrund
 for (const b of document.querySelectorAll('[data-dlg]')) b.addEventListener('click', () => openDlg(b.dataset.dlg));
@@ -299,6 +304,7 @@ function setConnectedUi(on) {
     $('infoPing').textContent = '–';
     $('infoServer').textContent = '–';
     $('volRow').hidden = true;
+    keepAwake(false);
   }
   online = on;
   $('miLoco').disabled = $('miPush').disabled = $('miSettings').disabled = !on;
@@ -328,12 +334,23 @@ function render() {
   // (DIR bei speed != 0 bricht er dagegen mit einem Fehler ab), also dürfen wir die Richtung nur bei Stillstand aller Loks wechseln.
   const moving = group.some((l) => { const k = known.get(l.addr); return k && Math.abs(k.speed) > 1; });
   $('dir').disabled = moving;
+  keepAwake(moving);
   $('slower').disabled = !moving;
   $('faster').disabled = state.speed >= MAX_SPEED;
   for (const b of $('funcs').children) {
     b.setAttribute('aria-pressed', (fnBits() >> b.dataset.nr) & 1 ? 'true' : 'false');
   }
 }
+
+// Android-App (control-android-web): Display anlassen solange eine Lok fährt. Im Browser gibt es window.Android nicht -> nichts zu tun
+let awake = false;
+function keepAwake(on) {
+  if (on === awake) return;
+  awake = on;
+  if (window.Android) window.Android.keepAwake(on);
+}
+// Android-App: Lautstärketasten = schneller/langsamer (wie Enter auf dem Button: ein Schritt, Halten wiederholt über die Taste selbst)
+window.btKey = (k) => $(k === 'faster' ? 'faster' : 'slower').dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' }));
 
 // ---- Kommandos ----
 async function cmd(name, fields) {
@@ -653,6 +670,27 @@ function buildPushList(items) {
   }));
   pushMsg(items.length ? '' : 'Keine Lok gefunden.');
 }
+// BTSCAN.type: was der Server zurückliefern soll (info[] = {addr, name})
+const BTSCAN_TYPE_WIFI = 10;            // WLANs, in die diese Lok wechseln kann
+const BTSCAN_TYPE_PROXY = 20;           // Loks, die der Server per Proxy mitverwaltet
+
+// About: die geproxten Loks unter der Info-Liste anzeigen
+async function loadProxyLoks() {
+  $('proxyBox').hidden = true;
+  if (!online) return;
+  const b = bt;
+  try {
+    const r = await b.request('BTSCAN', { type: BTSCAN_TYPE_PROXY });
+    if (b !== bt || !$('aboutDlg').open) return;
+    $('proxyList').replaceChildren(...r.info.map((it) => {
+      const li = document.createElement('li');
+      li.textContent = it.name === it.addr ? it.name : `${it.name} (${it.addr})`;
+      return li;
+    }));
+    $('proxyBox').hidden = !r.info.length;
+  } catch (_) { /* Verbindung weg: Abschnitt bleibt aus */ }
+}
+
 async function scanLokWifis() {
   const run = ++scanRun;                                   // nur der letzte Aufruf darf die Liste setzen
   $('pushList').replaceChildren();
@@ -672,7 +710,7 @@ async function scanLokWifis() {
     }
     const b = bt;
     try {
-      const r = await b.request('BTSCAN');
+      const r = await b.request('BTSCAN', { type: BTSCAN_TYPE_WIFI });
       if (run !== scanRun) return;
       buildPushList(r.info);
       $('pushRescan').disabled = false;
