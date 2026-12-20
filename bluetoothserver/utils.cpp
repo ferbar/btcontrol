@@ -5,6 +5,7 @@
 #endif
 //#include <stdexcept>
 //#include <sstream>
+#include <assert.h>
 #include <iostream>
 #include <memory>
 #include <stdarg.h>
@@ -141,83 +142,6 @@ void strtrim(char *s)
 	}
 }
 
-#ifdef HAVE_EXECINFO
-void utils::dumpBacktrace() {
-	void *array[10];
-	size_t size;
-
-	// get void*'s for all entries on the stack
-	size = backtrace(array, 10);
-
-	// print out all the frames to stderr das kamma mit addr2line noch anschaun dann:
-	//fprintf(stderr, "Error: %s size=%zd\n", what.c_str(), size);
-	backtrace_symbols_fd(array, size, STDERR_FILENO);
-	/*
-	messages = backtrace_symbols(array, size);
-
-	// skip first stack frame (points here)
-	for (i = 1; i < size && messages != NULL; ++i) {
-		fprintf(stderr, "[bt]: (%d) %s\n", i, messages[i]);
-	}
-	free(messages);
-
-	*/
-
-	// http://stackoverflow.com/questions/77005/how-to-generate-a-stacktrace-when-my-gcc-c-app-crashes
-
-	char ** messages = backtrace_symbols(array, size);    
-
-	// skip first stack frame (points here)
-	for (size_t i = 1; i < size && messages != NULL; ++i) {
-		char *mangled_name = 0, *offset_begin = 0, *offset_end = 0;
-
-		// find parantheses and +address offset surrounding mangled name
-		for (char *p = messages[i]; *p; ++p) {
-			if (*p == '(') {
-				mangled_name = p; 
-			} else if (*p == '+') {
-				offset_begin = p;
-			} else if (*p == ')') {
-				offset_end = p;
-				break;
-			}
-		}
-
-		// if the line could be processed, attempt to demangle the symbol
-		if (mangled_name && offset_begin && offset_end && mangled_name < offset_begin) {
-			*mangled_name++ = '\0';
-			*offset_begin++ = '\0';
-			*offset_end++ = '\0';
-
-			int status;
-			char * real_name = abi::__cxa_demangle(mangled_name, 0, 0, &status);
-
-			// if demangling is successful, output the demangled function name
-			if (status == 0) {    
-				std::cerr << "[bt]: (" << i << ") " << messages[i] << " : " 
-					<< real_name << "+" << offset_begin << offset_end 
-					<< std::endl;
-
-			}
-			// otherwise, output the mangled function name
-			else {
-				std::cerr << "[bt]: (" << i << ") " << messages[i] << " : " 
-					<< mangled_name << "+" << offset_begin << offset_end 
-					<< std::endl;
-			}
-			free(real_name);
-		}
-		// otherwise, print the whole line
-		else {
-			std::cerr << "[bt]: (" << i << ") " << messages[i] << std::endl;
-		}
-	}
-	std::cerr << std::endl;
-
-	free(messages);
-}
-#endif
-
 // nur für die klasse das original runtime_error verwenden. wenn das nicht geht dann klasse ans ende verschieben
 #pragma push_macro("runtime_error")
 #undef runtime_error
@@ -236,31 +160,38 @@ std::RuntimeExceptionWithBacktrace::~RuntimeExceptionWithBacktrace() throw ()
 
 /**
  * liest eine komplette Datei, wenn nicht gefunden dann relativ zum bin dir
- * @param filename - das was eingelesen wird, kopie(!!)
+ * @param filename - das was eingelesen wird
  */
 #if not defined ESP_PLATFORM
 std::string readFile(const std::string &filename)
 {
+	assert(filename.length() > 0);
 	std::string ret;
 	const char *cf=filename.c_str();
 	std::string filename2;
-	struct stat buf;
-	if(stat(cf, &buf) != 0) {
+	if(filename[0] == '/') {
+		// absoluter dateiname
+	} else {
+		// relativer dateiname
 		char execpath[MAXPATHLEN];
-		if(readlink("/proc/self/exe", execpath, sizeof(execpath)) <= 0) {
+		ssize_t len = readlink("/proc/self/exe", execpath, sizeof(execpath)-1);
+		if(len <= 0) {
 			printf("error reading /proc/self/exe\n");
 			abort();
 		}
+		execpath[len]='\0'; // vorsicht: readlink hängt kein \0 ans ende!
+		// DEBUGF("readFile: MAXPATHLEN: %d execpath: %s", MAXPATHLEN, execpath);
 		char *linkpath=dirname(execpath);
 		filename2 = std::string(linkpath) + '/' + filename ;
 		cf=filename2.c_str();
-		if(stat(cf, &buf) != 0) {
-			throw std::runtime_error(utils::format("error stat file %s",cf));
-		}
+	}
+	struct stat buf;
+	if(stat(cf, &buf) != 0) {
+		throw std::runtime_error(utils::format("error stat file %s",cf));
 	}
 	FILE *f=fopen(cf,"r");
 	if(!f) {
-		throw std::runtime_error(utils::format("error reading file %s",filename.c_str()));
+		throw std::runtime_error(utils::format("error reading file %s (%s)",filename.c_str(), strerror(errno)));
 	} else {
 		size_t filelen=buf.st_size;
 		// spezialbehandlung für /proc fs dateien ...
@@ -294,9 +225,9 @@ void writeFile(const std::string &filename, const std::string &data) {
 	if(!f) {
 		throw std::runtime_error(utils::format("error writing file %s",filename.c_str()));
 	} else {
-		fwrite((void*)data.data(),1,data.size(),f);
+		fwrite((void*)data.data(), 1, data.size(), f);
 		fclose(f);
-		DEBUGF("written @%s %zd bytes\n",filename.c_str(),data.size());
+		DEBUGF("written @%s %zd bytes", filename.c_str(), data.size());
 	}
 }
 #endif
@@ -333,7 +264,7 @@ ssize_t myRead(int so, void *data, size_t size) {
 		int rc=::read(so,((char *) data)+read,size-read);
 		// printf("rc: %d\n",rc);
 		if(rc < 0) {
-			throw std::runtime_error("error reading data");
+			throw std::system_error(errno, std::generic_category(), "myRead");
 		} else if(rc == 0) { // stream is blocking -> sollt nie vorkommen
 			throw std::runtime_error("nothing to read");
 		}

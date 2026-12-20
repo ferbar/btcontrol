@@ -7,6 +7,8 @@
 #include <map>
 #include "RuntimeExceptionWithBacktrace.h"
 
+#include "backtrace.h"
+
 #ifdef ESP32
 #include "utils_esp32.h"
 #endif
@@ -123,7 +125,6 @@ namespace utils
 		void init(bool softAP);
 	};
 	extern utils::Log log;
-	void dumpBacktrace();
 };
 
 // hint ## => ... kann auch leer sein! -> https://gcc.gnu.org/onlinedocs/cpp/Variadic-Macros.html
@@ -135,10 +136,10 @@ namespace utils
 
 #ifdef USETAG
   #ifndef NODEBUG
-    #define DEBUGF(fmt, ...) utils::log.printf(utils::Log::LEVEL_DEBUG, __FILE__, __LINE__, TAG LOG_SEP ANSI_GREEN1 fmt ANSI_DEFAULT NEWLINE, ##__VA_ARGS__ )
+    #define DEBUGF(fmt, ...) utils::log.printf(utils::Log::LEVEL_DEBUG, TAG LOG_SEP ANSI_GREEN1 fmt ANSI_DEFAULT NEWLINE, ##__VA_ARGS__ )
   #endif
-  #define NOTICEF(fmt, ...) utils::log.printf(utils::Log::LEVEL_NOTICE, __FILE__, __LINE__, TAG LOG_SEP ANSI_YELLOW fmt ANSI_DEFAULT NEWLINE, ##__VA_ARGS__ )
-  #define ERRORF(fmt, ...) utils::log.printf(utils::Log::LEVEL_ERROR, __FILE__, __LINE__, TAG LOG_SEP ANSI_RED2 fmt ANSI_DEFAULT NEWLINE, ##__VA_ARGS__ )
+  #define NOTICEF(fmt, ...) utils::log.printf(utils::Log::LEVEL_NOTICE, TAG LOG_SEP ANSI_YELLOW fmt ANSI_DEFAULT NEWLINE, ##__VA_ARGS__ )
+  #define ERRORF(fmt, ...) utils::log.printf(utils::Log::LEVEL_ERROR, TAG LOG_SEP ANSI_RED2 fmt ANSI_DEFAULT NEWLINE, ##__VA_ARGS__ )
 #elif LOG_FILENAME
   #ifndef NODEBUG
     #define DEBUGF(fmt, ...) utils::log.printf(utils::Log::LEVEL_DEBUG, "%s:%.3d " ANSI_GREEN1 fmt ANSI_DEFAULT NEWLINE, __FILE__, __LINE__, ##__VA_ARGS__ )
@@ -160,8 +161,13 @@ namespace utils
 #endif
 void debugPrintFreeHeap(const char *file, int line, const char *text);
 
-// arduino / wiring pi -> int millis() / utils.cpp
-#if not defined HAVE_RASPI_WIRINGPI
+// wiring pi -> int millis()
+#if defined HAVE_RASPI_WIRINGPI
+extern "C" {
+unsigned int millis (void);
+}
+// im arduino isses unsigned long, im utils.cpp auch
+#else
 extern "C" {
 extern unsigned long millis();
 }
