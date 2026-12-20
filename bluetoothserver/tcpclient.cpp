@@ -110,6 +110,9 @@ void TCPClient::connect(const char *host, int port)
 	bzero(&socketAddr,sizeof(socketAddr));
 
 	ServerHost=gethostbyname(host);
+	if(ServerHost == NULL) {
+		throw std::runtime_error(utils::format("error resolving [%s]", host));
+	}
 	socketAddr.sin_family=ServerHost->h_addrtype;
 	memcpy(&socketAddr.sin_addr,ServerHost->h_addr_list[0],sizeof(socketAddr.sin_addr)); 
 	socketAddr.sin_port= htons(port);
@@ -166,10 +169,20 @@ ssize_t TCPClient::read(void *buf, size_t count) {
 }
 
 ssize_t TCPClient::write(const void *buf, size_t count) {
-	try {
-		return ::write(this->so, buf, count);
-	} catch(...) {
+	// return ::write(this->so, buf, count); << das macht SIGPIPE und beendet das programm wenn die gegenseite weg ist
+	ssize_t rc = send(this->so, buf, count, MSG_NOSIGNAL);
+	if(rc == -1) {
+		int err = errno;
+		if(err == EINTR) {
+			ERRORF("TCPClient::write TODO: restart send");
+		}
 		this->close();
-		throw;
+		// throw std::runtime_error(utils::format("TCPClient::write error: %d (%s)", err, strerror(err)));
+		throw std::system_error(err, std::generic_category(), "TCPClient::write");
 	}
+	if(count != (size_t) rc) {
+		this->close();
+		throw std::runtime_error(utils::format("TCPClient::write TODO: retry send"));
+	}
+	return rc;
 }

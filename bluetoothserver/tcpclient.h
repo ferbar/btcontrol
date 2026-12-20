@@ -8,6 +8,9 @@ class TCPClient : public ClientStream {
 public:
 	TCPClient(const char *host, int port);
 	TCPClient(int so, Type type);
+	// Kopieren verbieten:
+	TCPClient(const TCPClient&) = delete;
+	TCPClient& operator=(const TCPClient&) = delete;
 	virtual ~TCPClient();
 	virtual void connect(const char *hostr, int port);
 	virtual void close();
