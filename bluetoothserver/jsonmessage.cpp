@@ -14,6 +14,9 @@
 #include "jsonmessage.h"
 #include "message_layout.h"
 #include "base64.h"
+#include "utils.h"
+
+#define TAG "jsonmessage"
 
 
 namespace jsonmessage {
@@ -368,13 +371,13 @@ void fillStruct(FBTCtlMessage &dst, const std::vector<MessageLayout> &children, 
 	const std::string &messageName, const std::string &path, bool topLevel)
 {
 	if(obj.type != JsonValue::Object) fail(path + ": object expected, got " + typeName(obj.type));
-	// unbekannte felder -> fehler (tippfehler sofort sichtbar)
+	// unbekannte felder werden ignoriert (neuerer client / aelterer server), aber immer geloggt. fehlende felder sind weiter ein fehler (siehe unten)
 	for(size_t i=0; i < obj.keys.size(); i++) {
 		if(topLevel && obj.keys[i] == "_type") continue;
 		bool known=false;
 		for(std::vector<MessageLayout>::const_iterator it=children.begin(); it != children.end(); ++it)
 			if(it->name == obj.keys[i]) { known=true; break; }
-		if(!known) fail(path + ": unknown field \"" + obj.keys[i] + "\"");
+		if(!known) NOTICEF("ignoring unknown field %s.%s", path.c_str(), obj.keys[i].c_str());
 	}
 	for(std::vector<MessageLayout>::const_iterator it=children.begin(); it != children.end(); ++it) {
 		const std::string fpath=path + "." + it->name;
