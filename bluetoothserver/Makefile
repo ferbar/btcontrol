@@ -144,10 +144,15 @@ Makefile.config:
 	@echo .
 
 	@# gibts unter linux immer (am esp32 nicht)
-	@echo "CFLAGS+=-DHAVE_EXECINFO" >> Makefile.config
+	@if echo '#include <backtrace.h>' | $(CXX) -E -x c++ - >/dev/null 2>&1 ; then \
+		echo "found libbacktrace "; \
+		echo -e "CFLAGS+=-DHAVE_BACKTRACE\nLDFLAGS+=-lbacktrace" >> Makefile.config ; \
+	else \
+		echo "CFLAGS+=-DHAVE_EXECINFO" >> Makefile.config ;\
+	fi
 
 # Makefile.config brauch ma damit build abbricht wenn Makefile.config nicht angelegt werden kann
-btserver: Makefile.config fbtctl_message.o BTcommClient.o message_layout.o server.o tcpclient.o clientthread.o lokdef.o main.o srcp.o utils.o ParseExpr.o Thread.o USBPlatine.o CommProxy.o ControlClientThread.o remoteLokdef.o
+btserver: Makefile.config fbtctl_message.o BTcommClient.o message_layout.o server.o tcpclient.o clientthread.o lokdef.o main.o srcp.o backtrace.o utils.o ParseExpr.o Thread.o USBPlatine.o CommProxy.o ControlClientThread.o remoteLokdef.o
 	${CPP} $(filter %.o, $+) ${LDFLAGS} -o btserver
 
 # Hilfsprogramm für den Hub: findet Loks per Avahi und meldet sie über die Pipe an den btserver (braucht libavahi-client-dev, nicht Teil von "all")
@@ -160,7 +165,7 @@ digispark_test: USBDigispark.cpp utils.o
 zsptest: zsptest.cpp sound.cpp
 	${CPP} ${CFLAGS} ${LDFLAGS} -lasound $+ -g 
 
-zpp2zsp: zpp2zsp.cpp utils.o Thread.o zsp.o sound.o lokdef.o
+zpp2zsp: zpp2zsp.cpp utils.o backtrace.o Thread.o zsp.o sound.o lokdef.o
 	${CPP} ${CFLAGS} ${LDFLAGS} -lsndfile -lboost_locale $+ -g -o zpp2zsp
 
 # !!! this is for esp32 only !!!
