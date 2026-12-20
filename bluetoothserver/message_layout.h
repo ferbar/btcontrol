@@ -23,8 +23,9 @@ public:
 	std::string name;
 	std::vector < MessageLayout > childLayouts;
 
-	static const int BTSCAN_TYPE_BT=10;
-	static const int BTSCAN_TYPE_WIFI=20;
+	static const int BTSCAN_TYPE_BT=1;
+	static const int BTSCAN_TYPE_WIFI=10;
+	static const int BTSCAN_TYPE_PROXY=20;
 };
 
 // liefert das layout für eine message (type) exception wenns den type nicht gibt, threadsafe
