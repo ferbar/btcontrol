@@ -16,6 +16,6 @@ private:
 
 }
 
-#define runtime_error RuntimeExceptionWithBacktrace
+//#define runtime_error RuntimeExceptionWithBacktrace
 
 #endif
