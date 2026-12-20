@@ -391,7 +391,7 @@ continue;
 				this->sendClientUpdate(NOT_SET);
 			} else if(cmd.isType("BTSCAN")) { // liste mit eingetragenen loks abrufen, format: <name>;<adresse>;...\n
 #ifdef INCL_BT
-				if(this->protocol->client->getType() == TCPClient::BT || (cmd.hasKey("type") && cmd["type"].getIntVal() == MessageLayout::BTSCAN_TyPE_Bt)) {
+				if(this->protocol->client->getType() == TCPClient::BT || (cmd.hasKey("type") && cmd["type"].getIntVal() == MessageLayout::BTSCAN_TYPE_BT)) {
 					FBTCtlMessage reply(messageTypeID("BTSCAN_REPLY"));
 					BTUtils::BTScan(this->protocol->getRemoteAddr().c_str(), reply);
 					// reply.dump();
