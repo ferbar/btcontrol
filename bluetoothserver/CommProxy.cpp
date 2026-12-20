@@ -93,16 +93,7 @@ CommProxy::~CommProxy() {
 	if(avahiPollThread.isRunning()) {
 		avahiPollThread.cancel(true);
 	}
-	for(auto item : this->running) {
-		ProxyClientThread *t=item.second;
-		if(t->isInitialized() && t->lokdef[0].currspeed > 0) {
-			DEBUGF("CommProxy::~CommProxy() stopping & waiting for addr: %d", t->lokdef[0].addr);
-			FBTCtlMessage stopCmd(messageTypeID("STOP"));
-			stopCmd["ADDR"]=t->lokdef[0].addr;
-			t->queryWaitReply(stopCmd, 1);
-			// wird über status_reply auf 0 gesetzt: t->lokdef[0].currspeed=0; endThread kommt dann auch nicht auf die idee nocheinmal stop zu senden
-		}
-	}
+	this->stopAllnoLock();
 
 	DEBUGF("CommProxy::~CommProxy() sending pthread_cancel");
 	bool sentCancel=false;
@@ -116,6 +107,26 @@ CommProxy::~CommProxy() {
 		for(int i=0; i < 10 && activeClients > 0 ; i++) {
 			DEBUGF("CommProxy::~CommProxy() waiting for proxyClient threads to terminate (active: %d, waiting: %d)", activeClients.load(), i);
 			sleep(1);
+		}
+	}
+}
+
+void CommProxy::stopAll()
+{
+	Lock lock(this->mutex); // warten bis *this nimma benötigt wird
+	this->stopAllnoLock();
+}
+
+void CommProxy::stopAllnoLock()
+{
+	for(auto item : this->running) {
+		ProxyClientThread *t=item.second;
+		if(t->isInitialized() && t->lokdef[0].currspeed > 0) {
+			DEBUGF("CommProxy::~CommProxy() stopping & waiting for addr: %d", t->lokdef[0].addr);
+			FBTCtlMessage stopCmd(messageTypeID("STOP"));
+			stopCmd["addr"]=t->lokdef[0].addr;
+			t->queryWaitReply(stopCmd, 1);
+			// wird über status_reply auf 0 gesetzt: t->lokdef[0].currspeed=0; endThread kommt dann auch nicht auf die idee nocheinmal stop zu senden
 		}
 	}
 }
@@ -142,6 +153,7 @@ FBTCtlMessage CommProxy::proxyMessage(FBTCtlMessage &cmd)
 	} else if(cmd.isType("GETLOCOS")) {
 		// im clientthread wird bei GETLOCOS proxy.addGetLocos aufgerufen
 		DEBUGF("skipping GETLOCOS");
+#warning todo: BT* brauch ma im proxy a ned
 	} else if(cmd.hasKey("addr") && cmd["addr"].getType() == MessageLayout::INT) { // BTPUSH hat auch "addr" aber nicht int
 		int addr=cmd["addr"].getIntVal();
 		Lock lock(this->mutex);
@@ -279,6 +291,7 @@ void CommProxy::setLokStatus(FBTCtlMessage &reply)
 			auto it = this->running.find(host_port);
 			if(it != this->running.end()) {
 				ProxyClientThread *t=it->second;
+				DEBUGF("setLokStatus1 setting [%d] addr=%d leadAddr=%d", n, addr, this->leadAddr);
 				setLokStatus1(reply, n, addr, ::lokdef, /*addrindex im lokdef*/ getAddrIndex(this->leadAddr), /* lokdef*/ &t->lokdef[0]);
 				n++;
 			}
@@ -289,8 +302,11 @@ void CommProxy::setLokStatus(FBTCtlMessage &reply)
 		if(this->proxiedAddr.size() == 0) {
 			DEBUGF("CommProxy::setLokStatus keine geproxiete lok");
 		} else if(this->proxiedAddr.size() == 1) {
+			int addr=this->proxiedAddr.begin()->first;
 			ProxyClientThread *t=this->running[this->proxiedAddr.begin()->second];
-			setLokStatus1(reply, n, this->proxiedAddr.begin()->first, t->lokdef, 0, &t->lokdef[0]);
+			DEBUGF("setLokStatus1 addr=%d, host=%s, t=%p", addr , this->proxiedAddr.begin()->second.c_str(), t);
+			DEBUGF("              initialized=%d",  t->isInitialized());
+			setLokStatus1(reply, n, addr, t->lokdef, 0, &t->lokdef[0]);
 		} else {
 			ERRORF("CommProxy::setLokStatus controlling single and this->proxiedAddr.size() > 1");
 		}
@@ -401,7 +417,7 @@ void CommProxy::threadEnded(ProxyClientThread *t)
 				if(!p->isInitialized()) continue;
 				DEBUGF("CommProxy::threadEnded stopping addr: %d", p->lokdef[0].addr);
 				FBTCtlMessage stopCmd(messageTypeID("STOP"));
-				stopCmd["ADDR"]=p->lokdef[0].addr;
+				stopCmd["addr"]=p->lokdef[0].addr;
 				p->query(stopCmd);
 			}
 		}

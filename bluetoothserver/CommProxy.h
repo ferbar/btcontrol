@@ -41,6 +41,8 @@ public:
 
 	void setLokStatus(FBTCtlMessage &reply);
 
+	void stopAll();
+	void stopAllnoLock();
 
 	/// '+host': host merken, Thread starten falls keiner läuft
 	void add(const std::string &host);
