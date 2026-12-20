@@ -178,8 +178,12 @@ void MessageLayouts::addHardcodedCommands() {
 	MessageLayout messageLayout(parseMessageLayout(pos));
 	MessageLayout::DataType type=(MessageLayout::DataType) (255);
 	messageLayout.type=type;
-	std::string name="ERROR";
-	this->layouts[name] = messageLayout;
+	this->layouts["ERROR"] = messageLayout;
+	// BTSCAN=type:I
+	pos="type:I";
+	MessageLayout messageLayoutBTSCAN(parseMessageLayout(pos));
+	messageLayoutBTSCAN.type=messageTypeID("BTSCAN");
+	this->layouts["BTSCAN"]=messageLayoutBTSCAN;
 }
 
 void MessageLayout::dump(int indent) const

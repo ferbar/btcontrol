@@ -11,6 +11,7 @@
 # TODO: ERROR (jetzt 255)
 # TODO: BTSCAN in SCAN umbenennen und type:I als parameter angeben
 # TODO: irgendwas um einen key/value raufzuladen?
+#       SETCONFIG/GETCONFIG -> kann man damit das BTSCAN ersetzen? return als string oder array optional?
 HELO=protohash:I,name:S,version:S
 HELO_ERR=protohash:I,doupdate:I
 
@@ -62,6 +63,7 @@ POMBIT_REPLY=value:I
 GETIMAGE=imgname:S
 GETIMAGE_REPLY=img:S
 
+# per patch ist BTSCAN=type:I
 BTSCAN=
 BTSCAN_REPLY=info:A{addr:S,name:S}
 
