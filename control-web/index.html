@@ -38,7 +38,8 @@
   /* Mehrfachsteuerung: alle Bilder (kleiner) in einer eigenen Zeile über Name und Signal, die Karte wird eben höher */
   .loco.multi { flex-wrap: wrap; }
   .loco.multi #locoImgs { flex: 1 1 100%; }
-  .loco.multi img { width: 64px; height: 43px; }
+  .loco.multi img { width: 64px; height: 43px; cursor: pointer; border: 2px solid transparent; }
+  .loco.multi img.sel { border-color: var(--accent); }   /* Funktionen dieser Lok werden unten angezeigt */
   .loco select { font: inherit; padding: 6px; background: var(--bg); color: var(--text); border: 1px solid var(--line); border-radius: 6px; }
   #locoName { font-weight: 600; }
   .speed { text-align: center; }
@@ -240,6 +241,7 @@ let bt = null;
 let pingTimer = null;
 let batTimer = null;
 let loco = null;                 // führende Lok (= group[0]): {addr, name, imgname, ...} - Name, Bild, Funktionen, Lautstärke, Akku
+let fnLoco = null;               // Lok, deren Funktionen unten angezeigt werden (Standard: führende Lok, bei Mehrfachsteuerung Tipp aufs Bild)
 let group = [];                  // gesteuerte Loks; mehr als eine = Mehrfachsteuerung (ACC_MULTI, ...)
 let allLocos = [];               // alle Loks vom Server (GETLOCOS)
 const known = new Map();         // addr -> {speed, functions}: letzter bekannter Stand aller Loks (STATUS_REPLY enthält nur geänderte)
@@ -315,6 +317,8 @@ function applyStatus(info) {
   render();
 }
 
+const fnBits = () => (fnLoco && (known.get(fnLoco.addr) || fnLoco).functions) || 0;   // Funktionsbits der angezeigten Lok
+
 function render() {
   const pct = Math.round((state.speed / MAX_SPEED) * 100);
   $('speedVal').firstChild.textContent = pct + ' ';
@@ -327,7 +331,7 @@ function render() {
   $('slower').disabled = !moving;
   $('faster').disabled = state.speed >= MAX_SPEED;
   for (const b of $('funcs').children) {
-    b.setAttribute('aria-pressed', (state.functions >> b.dataset.nr) & 1 ? 'true' : 'false');
+    b.setAttribute('aria-pressed', (fnBits() >> b.dataset.nr) & 1 ? 'true' : 'false');
   }
 }
 
@@ -479,16 +483,34 @@ $('vol').addEventListener('input', () => {
 // ---- Lok laden ----
 async function loadLoco(l) {
   loco = l;
+  fnLoco = l;
   batCv = null;
   volCv = -1;
   $('volRow').hidden = true;
   setBattery(-1);
-  $('locoName').textContent = (l.name || ('Lok ' + l.addr)) + (group.length > 1 ? ` + ${group.length - 1}` : '');
-  $('locoName').title = group.map((g) => g.name).join(', ');
+  // Mehrfachsteuerung: die ersten zwei Namen, ab der 3. Lok nur noch die Anzahl
+  const nm = (g) => g.name || ('Lok ' + g.addr);
+  $('locoName').textContent = group.slice(0, 2).map(nm).join(' + ') + (group.length > 2 ? ` + ${group.length - 2}` : '');
+  $('locoName').title = group.map(nm).join(', ');
   state = { speed: 0, dir: 1, functions: l.functions };
   applyStatus([known.get(l.addr) ? { ...l, ...known.get(l.addr) } : l]);   // aktueller Stand, falls schon bekannt
 
+  await showFunctions(l);
+  render();
+
+  refreshBat();
+  loadVolume();
+
+  await showImages();
+}
+
+// Funktionstasten einer Lok der Gruppe (loadLoco: führende Lok, später per Tipp aufs Bild)
+let fnSeq = 0;
+async function showFunctions(l) {
+  const my = ++fnSeq;
   const fr = await bt.request('GETFUNCTIONS', { addr: l.addr });
+  if (my !== fnSeq) return;            // inzwischen wurde eine andere Lok angetippt
+  fnLoco = l;
   const box = $('funcs');
   box.replaceChildren();
   fr.info.forEach((f, nr) => {
@@ -500,15 +522,11 @@ async function loadLoco(l) {
     b.innerHTML = '<span class="ico"></span><span class="lbl"></span>';
     b.querySelector('.ico').textContent = icon;
     b.querySelector('.lbl').textContent = label;
-    b.addEventListener('click', () => cmd('SETFUNC', { addr: l.addr, funcnr: nr, value: (state.functions >> nr) & 1 ? 0 : 1 }));
+    b.addEventListener('click', () => cmd('SETFUNC', { addr: l.addr, funcnr: nr, value: (fnBits() >> nr) & 1 ? 0 : 1 }));
     box.append(b);
   });
+  for (const img of $('locoImgs').children) img.classList.toggle('sel', img.dataset.addr == l.addr);
   render();
-
-  refreshBat();
-  loadVolume();
-
-  await showImages();
 }
 
 // Bilder aller Loks der Gruppe (führende Lok zuerst). Fehler sind egal, z.B. wenn die Datei am Server fehlt
@@ -520,6 +538,9 @@ async function showImages() {
     img.alt = '';
     img.title = l.name;
     img.hidden = true;
+    img.dataset.addr = l.addr;
+    img.classList.toggle('sel', fnLoco && fnLoco.addr === l.addr);
+    img.addEventListener('click', () => { if (group.length > 1 && fnLoco !== l) showFunctions(l).catch(() => {}); });
     return img;
   });
   $('locoImgs').replaceChildren(...imgs);      // wechselt die Gruppe inzwischen, hängen die alten img nirgends mehr - egal
