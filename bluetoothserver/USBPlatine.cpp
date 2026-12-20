@@ -116,10 +116,14 @@ int USBPlatine::sendPOM(int addr, int cv, int value) {
 			return CV_BAT;
 		}
 		if(cv == CV_BAT) {
-			std::string voltage=readFile(this->powerMonitorVoltageFile);
-			int i = stoi(voltage);
-			DEBUGF("BAT Voltage raw value: %d",i);
-			return (i - this->powerMonitoringVoltageMin) * 255 / (this->powerMonitoringVoltageMax - this->powerMonitoringVoltageMin);
+			try {
+				std::string voltage=readFile(this->powerMonitorVoltageFile);
+				int i = stoi(voltage);
+				DEBUGF("BAT Voltage raw value: %d",i);
+				return (i - this->powerMonitoringVoltageMin) * 255 / (this->powerMonitoringVoltageMax - this->powerMonitoringVoltageMin);
+			} catch(std::exception &e) {
+				return -1;
+			}
 		}	
 	}
 #endif
