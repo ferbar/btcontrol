@@ -391,7 +391,7 @@ continue;
 				this->sendClientUpdate(NOT_SET);
 			} else if(cmd.isType("BTSCAN")) { // liste mit eingetragenen loks abrufen, format: <name>;<adresse>;...\n
 #ifdef INCL_BT
-				if(this->protocol->client->getType() == TCPClient::BT) {
+				if(this->protocol->client->getType() == TCPClient::BT || (cmd.hasKey("type") && cmd["type"].getIntVal() == MessageLayout::BTSCAN_TyPE_Bt)) {
 					FBTCtlMessage reply(messageTypeID("BTSCAN_REPLY"));
 					BTUtils::BTScan(this->protocol->getRemoteAddr().c_str(), reply);
 					// reply.dump();
@@ -408,7 +408,7 @@ continue;
 					reply["info"]=FBTCtlMessage(MessageLayout::ARRAY); // feld anlegen damits immer da ist
 					for(const auto &ssid : uniqueSsids) {
 						DEBUGF("SSID: %s", ssid.c_str());
-						reply["info"][n]["addr"]=utils::format("%d", n);
+						reply["info"][n]["addr"]=ssid;
 						reply["info"][n]["name"]=ssid;
 					}
 					DEBUGF("returning");
@@ -418,7 +418,7 @@ continue;
 				}
 			} else if(cmd.isType("BTPUSH")) { // sendUpdate
 #ifdef INCL_BT
-				if(this->protocol->client->getType() == TCPClient::BT) {
+				if(this->protocol->client->getType() == TCPClient::BT || (cmd.hasKey("type") && cmd["type"].getIntVal() == MessageLayout::BTSCAN_TYPE_BT)) {
 					DEBUGF("BTPUSH ---------------------------------------------------");
 					FBTCtlMessage reply(messageTypeID("BTPUSH_REPLY"));
 					std::string addr=cmd["addr"].getStringVal();
@@ -536,11 +536,13 @@ ClientThread::~ClientThread()
 		// letzter client => alles notstop
 		hardware->fullstop(true, true);
 		hardware->clientDisconnected(true);
+		commProxy.stopAll();
 	} else {
 		// nicht letzter client => alle loks die von mir gesteuert wurden notstop
 		NOTICEF("lastClient, stopping my Locos\n");
 		hardware->fullstop(false, true);
 		hardware->clientDisconnected(false);
+		commProxy.stopAll();
 	}
 	delete(this->protocol);
 	ERRORF("ClientThread::~ClientThread done");

@@ -22,6 +22,9 @@ public:
 	DataType type;
 	std::string name;
 	std::vector < MessageLayout > childLayouts;
+
+	static const int BTSCAN_TYPE_BT=10;
+	static const int BTSCAN_TYPE_WIFI=20;
 };
 
 // liefert das layout für eine message (type) exception wenns den type nicht gibt, threadsafe
