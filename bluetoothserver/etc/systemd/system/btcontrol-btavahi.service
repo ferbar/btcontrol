@@ -5,6 +5,7 @@ After=avahi-daemon.service
 
 [Service]
 Type=simple
+ExecStartPre=/bin/sh -c 'while [ ! -p /run/btcontrol/btserverregister_client ]; do sleep 1; done'
 WorkingDirectory=/root/dev/btcontrol/bluetoothserver/
 ExecStart=/root/dev/btcontrol/bluetoothserver/btavahi
 
