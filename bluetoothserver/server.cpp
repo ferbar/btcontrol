@@ -320,7 +320,7 @@ void Server::waitExit() {
 	}
 	// lock ??
 	DEBUGF("Server::waitExit() waiting for client threads");
-	while(true) {
+	for(int i=0; i < 30; i++) {
 		if(Server::clients.empty()) {
 			break;
 		}
