@@ -398,7 +398,7 @@ continue;
 					this->protocol->sendMessage(reply);
 				} else
 #endif
-				{
+				if(cmd.hasKey("type") && cmd["type"].getIntVal() == MessageLayout::BTSCAN_TYPE_WIFI) {
 					// const char *cmd="iw dev ap0 scan freq 2412 2417 2422 2427 2432 2437 2442 2447 2452 2457 2462 2467 2472 | grep -Po '^\\s*SSID: \\K.+'";
 					const char *cmd="./wifi_scan.sh";
 					std::vector<std::string> lines=execCommand(cmd);
@@ -414,7 +414,12 @@ continue;
 					DEBUGF("returning");
 					reply.dump();
 					this->protocol->sendMessage(reply);
-
+				} else
+				if(cmd.hasKey("type") && cmd["type"].getIntVal() == MessageLayout::BTSCAN_TYPE_PROXY) {
+					FBTCtlMessage reply = commProxy.getProxiedClients();
+					DEBUGF("returning");
+					reply.dump();
+					this->protocol->sendMessage(reply);
 				}
 			} else if(cmd.isType("BTPUSH")) { // sendUpdate
 #ifdef INCL_BT
@@ -531,19 +536,24 @@ continue;
 ClientThread::~ClientThread()
 {
 	ERRORF("ClientThread::~ClientThread numClientd=%d", this->numClients);
-	if(--this->numClients == 0) {
-		// letzter client => sound aus
-		// letzter client => alles notstop
-		hardware->fullstop(true, true);
-		hardware->clientDisconnected(true);
-		commProxy.stopAll();
-	} else {
-		// nicht letzter client => alle loks die von mir gesteuert wurden notstop
-		NOTICEF("lastClient, stopping my Locos\n");
-		hardware->fullstop(false, true);
-		hardware->clientDisconnected(false);
-		commProxy.stopAll();
+	try {
+		if(--this->numClients == 0) {
+			// letzter client => sound aus
+			// letzter client => alles notstop
+			hardware->fullstop(true, true);
+			hardware->clientDisconnected(true);
+			commProxy.stopAll();
+		} else {
+			// nicht letzter client => alle loks die von mir gesteuert wurden notstop
+			NOTICEF("lastClient, stopping my Locos\n");
+			hardware->fullstop(false, true);
+			hardware->clientDisconnected(false);
+			commProxy.stopAll();
+		}
+	} catch(std::exception &e) {
+		NOTICEF("ClientThread::~ClientThread() exception occured %s", e.what());
 	}
 	delete(this->protocol);
+	
 	ERRORF("ClientThread::~ClientThread done");
 }
