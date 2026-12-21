@@ -79,19 +79,19 @@ FBTCtlMessage BTcommClient::readMessage()
 	int us=(t.tv_sec - t0.tv_sec) * 1000000 + t.tv_usec - t0.tv_usec;
 	DEBUGF("select + read in %dµs",us);
 	*/
-	// DEBUGF("%d:reading msg.size: %d bytes",this->clientID,msgsize);
+	// DEBUGF("reading msg.size: %d bytes", msgsize);
 	if(msgsize < 0 || msgsize > MAX_MESSAGE_SIZE) {
 		throw std::runtime_error("invalid size msgsize 2big");
 	}
 	char buffer[msgsize];
-	DEBUGF("readMessage: messagesize: %d buffer=%p", msgsize, buffer);
+	// DEBUGF("readMessage: messagesize: %d buffer=%p", msgsize, buffer);
 	this->readSelect();
 	if((rc=this->client->read(buffer, msgsize)) != msgsize) {
 		throw std::runtime_error(utils::format("error reading cmd.data: %d", rc));
 	}
-	// DEBUGF("%d:main loop - reader", this->clientID);
+	// DEBUGF("main loop - reader");
 	InputReader in(buffer,msgsize);
-	// DEBUGF("%d:parsing msg",this->clientID);
+	// DEBUGF("parsing msg");
 	FBTCtlMessage cmd;
 	cmd.readMessage(in);
 #ifdef DUMPMESSAGE
