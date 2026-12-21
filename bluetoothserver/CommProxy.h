@@ -19,9 +19,11 @@ public:
 private:
 	std::string getLine();
 	FILE* pipeStream=NULL;
-	const char *pipePath="/run/user/1000/btserverregister_client";
+	const char *pipePath=NULL;
 	char *buffer = NULL;
 };
+
+const char *getBTServerRegisterPath();
 
 /**
  * welche Loks (Hosts) sollen geproxied werden ("wanted") und welche ProxyClientThreads laufen gerade.

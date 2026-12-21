@@ -18,8 +18,25 @@
 
 #define TAG "CommProxy"
 
+#ifdef BTAVAHI
+extern std::atomic<int> activeClients;
+#else
 CommProxy commProxy;
 std::atomic<int> activeClients{0};
+#endif
+
+/**
+ * zuerst schaun obs /run/btcontrol/ gibt dann dort, sonst im /tmp
+ */
+const char *getBTServerRegisterPath()
+{
+	const char *cf="/run/btcontrol/";
+	struct stat buf;
+	if(stat(cf, &buf) == 0) {
+		return "/run/btcontrol/btserverregister_client";
+	}
+	return "/tmp/btserverregister_client";
+}
 
 class ProxyClientThread : public ControlClientThread {
 public:
@@ -316,7 +333,7 @@ void CommProxy::setLokStatus(FBTCtlMessage &reply)
 	}
 }
 
-AvahiPollThread::AvahiPollThread()
+AvahiPollThread::AvahiPollThread() : pipePath(getBTServerRegisterPath())
 {
 	DEBUGF("AvahiPollThread::AvahiPollThread() path=%s", this->pipePath);
 }

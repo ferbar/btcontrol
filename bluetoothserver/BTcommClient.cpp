@@ -108,7 +108,7 @@ void BTcommClient::handshake()
 #else
 	heloReply["name"]="my bt server";
 #endif
-	heloReply["version"]="0.9";
+	heloReply["version"]="1.0";
 	heloReply["protohash"]=messageLayouts.protocolHash;
 	// heloReply.dump();
 	this->sendMessage(heloReply);

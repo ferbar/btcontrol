@@ -8,6 +8,7 @@ StartLimitInterval=100
 StartLimitBurst=5
 
 [Service]
+RuntimeDirectory=btcontrol
 #Type=oneshot
 #RemainAfterExit=yes
 WorkingDirectory=/root/dev/btcontrol/bluetoothserver/
