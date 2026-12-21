@@ -321,13 +321,13 @@ void CommProxy::setLokStatus(FBTCtlMessage &reply)
 			//DEBUGF("CommProxy::setLokStatus keine geproxiete lok");
 		} else if(this->proxiedAddr.size() == 1) {
 			int addr=this->proxiedAddr.begin()->first;
-			ProxyClientThread *t=this->running[this->proxiedAddr.begin()->second];
+			ProxyClientThread *t=this->running.at(this->proxiedAddr.begin()->second);
 			//DEBUGF("setLokStatus1 addr=%d, host=%s, t=%p", addr , this->proxiedAddr.begin()->second.c_str(), t);
 			//DEBUGF("              initialized=%d",  t->isInitialized());
-			if(t->isInitialized()) {
+			if(t && t->isInitialized()) {
 				setLokStatus1(reply, n, addr, t->lokdef, 0, &t->lokdef[0]);
 			} else {
-				DEBUGF("proxy %s not initialized", this->proxiedAddr.begin()->second.c_str());
+				DEBUGF("proxy %s null / not initialized", this->proxiedAddr.begin()->second.c_str());
 			}
 		} else {
 			ERRORF("CommProxy::setLokStatus controlling single and this->proxiedAddr.size() > 1");
