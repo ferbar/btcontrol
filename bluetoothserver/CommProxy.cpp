@@ -72,6 +72,7 @@ public:
 	}
 
 	void updateLocos() {
+		DEBUGF("ProxyClientThread::updateLocos()");
 		FBTCtlMessage cmd(messageTypeID("GETLOCOS"));
 		this->query(cmd,[this](FBTCtlMessage &reply) {
 			DEBUGF("updateLocos() GETLOCOS_REPLY");
@@ -81,9 +82,10 @@ public:
 				ERRORF("invalid reply received");
 				abort();
 			}
+			this->initialized=true;
+			DEBUGF("ProxyClientThread::updateLocos() initialized");
 		}
 		);
-		this->initialized=true;
 	};
 	bool isInitialized() { return this->initialized; };
 	std::atomic<bool> initialized{false};
