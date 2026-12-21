@@ -60,8 +60,12 @@ FBTCtlMessage::FBTCtlMessage(const char *binMessage, int len)
 	this->readMessage(in);
 }
 
+/**
+ * Vorsicht: ein command ohne parameter macht einen struct mit data==NULL
+ */
 void FBTCtlMessage::readMessage(InputReader &in, const MessageLayout *layout)
 {
+	DEBUGF("FBTCtlMessage::readMessage");
 	this->clear();
 	if(cfg_debug) {
 		ERRORF("FBTCtlMessage::readMessage");
@@ -225,6 +229,7 @@ std::string FBTCtlMessage::getStringVal() const
 
 int FBTCtlMessage::getArraySize() const
 {
+	assert(this->data != NULL);
 	if(this->type != MessageLayout::ARRAY) throw std::runtime_error("invalid type(no array)");
 	data_array_t &d=static_cast<data_array_t &>(*data);
 	return d.arrayVal.size();
@@ -250,6 +255,7 @@ FBTCtlMessage &FBTCtlMessage::operator [](int i)
 const FBTCtlMessage &FBTCtlMessage::operator [](int i) const
 {
 	// DEBUGF("[%d]", i);
+	assert(this->data != NULL);
 	if(this->type != MessageLayout::ARRAY) throw std::runtime_error(utils::format("invalid type=%d(no array), index [%d]", type, i));
 	data_array_t *d=static_cast<data_array_t *>(&*data);
 	assert(d);
@@ -274,6 +280,7 @@ FBTCtlMessage &FBTCtlMessage::operator [](const std::string &s)
 const FBTCtlMessage &FBTCtlMessage::operator [](const std::string &s) const
 {
 	// DEBUGF("[%s]", s.c_str());
+	assert(this->data != NULL);
 	if(this->type < MessageLayout::STRUCT) throw std::runtime_error(utils::format("invalid type=%d (no struct) index [%s]",this->type, s.c_str()));
 	data_struct_t *d=static_cast<data_struct_t *>(&*data);
 	if(!d) {
@@ -285,6 +292,7 @@ const FBTCtlMessage &FBTCtlMessage::operator [](const std::string &s) const
 bool FBTCtlMessage::hasKey(const std::string &s) const
 {
 	// DEBUGF("[%s]", s.c_str());
+	assert(this->data != NULL);
 	if(this->type < MessageLayout::STRUCT) throw std::runtime_error(utils::format("invalid type=%d (no struct) index [%s]",this->type, s.c_str()));
 	data_struct_t *d=static_cast<data_struct_t *>(&*data);
 	if(!d) {
@@ -324,6 +332,7 @@ std::string FBTCtlMessage::getBinaryMessage(const MessageLayout *layout) const
 		throw std::runtime_error("no message layout");
 	
 	ret += std::string((char *) &this->type, 1);
+	assert(this->data != NULL);
 	switch(this->type) {
 		case MessageLayout::INT: {
 			data_int_t &d=static_cast<data_int_t &>(*data);
@@ -390,8 +399,10 @@ void FBTCtlMessage::dump(int indent, const MessageLayout *layout) const
 		printf("dumpMessage\n");
 	}
 	INDENT();
-	//printf(/* "seqnum: %d, */ "type:%d=%s size=%zuB ", /* this->seqNum,*/ this->type,  messageTypeName(this->type).c_str(), this->getSize() );
 	printf(/* "seqnum: %d, */ "type:%d=%s ", /* this->seqNum,*/ this->type,  messageTypeName(this->type).c_str());
+	if(this->data == NULL) {
+		printf("data == NULL\n");
+	} else
 	switch(this->type) {
 		case MessageLayout::UNDEF: {
 			printf("undefined\n");
