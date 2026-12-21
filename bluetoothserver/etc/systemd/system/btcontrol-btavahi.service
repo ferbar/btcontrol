@@ -1,0 +1,12 @@
+[Unit]
+Description=btcontrol-btavahi, can be done after btserver is started
+# Order 1
+After=avahi-daemon.service
+
+[Service]
+Type=simple
+WorkingDirectory=/root/dev/btcontrol/bluetoothserver/
+ExecStart=/root/dev/btcontrol/bluetoothserver/btavahi
+
+[Install]
+WantedBy=multi-user.target
