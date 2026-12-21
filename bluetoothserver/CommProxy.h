@@ -58,6 +58,8 @@ public:
 	 */
 	void forEachLocked(const std::function<void(const std::string &host_port, ProxyClientThread *)> &f);
 
+	FBTCtlMessage getProxiedClients();
+	
 private:
 	void startThread(const std::string &host_port, int attempt); // mutex muss gehalten werden
 	// mutex für running und wanted

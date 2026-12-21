@@ -121,7 +121,7 @@ void CommProxy::stopAllnoLock()
 {
 	for(auto item : this->running) {
 		ProxyClientThread *t=item.second;
-		if(t->isInitialized() && t->lokdef[0].currspeed > 0) {
+		if(t->isInitialized() && t->lokdef[0].currspeed > 0 && t->protocol.client->isConnected()) {
 			DEBUGF("CommProxy::~CommProxy() stopping & waiting for addr: %d", t->lokdef[0].addr);
 			FBTCtlMessage stopCmd(messageTypeID("STOP"));
 			stopCmd["addr"]=t->lokdef[0].addr;
@@ -146,7 +146,7 @@ FBTCtlMessage CommProxy::proxyMessage(FBTCtlMessage &cmd)
 	cmd.dump();
 	if(cmd.isType("PING")) {
 		// ping macht der ControlClientThread von alleine
-		DEBUGF("skipping PING");
+		//DEBUGF("skipping PING");
 	} else if(cmd.isType("GETIMAGE")) {
 		// ignorieren, nix tun bilder nur von lokal laden
 		DEBUGF("skipping GETIMAGE");
@@ -258,7 +258,6 @@ void setLokStatus1(FBTCtlMessage &reply, int addPosition, int addr, const std::v
 	lastStatus[i].dir=lokdef[i].currdir;
 */
 	int n=addPosition;
-	//reply["info"][n]["addr"]=lokdef[i].addr;
 	reply["info"][n]["addr"]=addr;
 	int speed=lokdef[i].currspeed;
 	int dir=lokdef[i].currdir;
@@ -267,7 +266,7 @@ void setLokStatus1(FBTCtlMessage &reply, int addPosition, int addr, const std::v
 	} else {
 		reply["info"][n]["speed"]=speed*dir;
 	}
-	NOTICEF("setLokStatus1 speed=%d dir=%d nFunc=%d func=%#0x", speed, dir, funcLokdef->nFunc, func);
+	//NOTICEF("setLokStatus1 speed=%d dir=%d nFunc=%d func=%#0x", speed, dir, funcLokdef->nFunc, func);
 	reply["info"][n]["functions"]=func;
 }
 
@@ -300,13 +299,17 @@ void CommProxy::setLokStatus(FBTCtlMessage &reply)
 		// welcher thread isses? wenn die lokale lok gesteuert wird dann ist proxiedAddr eh leer
 		Lock lock_proxiedAddr(this->mutex);
 		if(this->proxiedAddr.size() == 0) {
-			DEBUGF("CommProxy::setLokStatus keine geproxiete lok");
+			//DEBUGF("CommProxy::setLokStatus keine geproxiete lok");
 		} else if(this->proxiedAddr.size() == 1) {
 			int addr=this->proxiedAddr.begin()->first;
 			ProxyClientThread *t=this->running[this->proxiedAddr.begin()->second];
-			DEBUGF("setLokStatus1 addr=%d, host=%s, t=%p", addr , this->proxiedAddr.begin()->second.c_str(), t);
-			DEBUGF("              initialized=%d",  t->isInitialized());
-			setLokStatus1(reply, n, addr, t->lokdef, 0, &t->lokdef[0]);
+			//DEBUGF("setLokStatus1 addr=%d, host=%s, t=%p", addr , this->proxiedAddr.begin()->second.c_str(), t);
+			//DEBUGF("              initialized=%d",  t->isInitialized());
+			if(t->isInitialized()) {
+				setLokStatus1(reply, n, addr, t->lokdef, 0, &t->lokdef[0]);
+			} else {
+				DEBUGF("proxy %s not initialized", this->proxiedAddr.begin()->second.c_str());
+			}
 		} else {
 			ERRORF("CommProxy::setLokStatus controlling single and this->proxiedAddr.size() > 1");
 		}
@@ -466,4 +469,17 @@ void CommProxy::startThread(const std::string &host_port, int attempt)
 		delete t; // der thread ist nie gelaufen -> ~ProxyClientThread darf threadEnded() nicht aufrufen (deadlock), siehe "started"
 		throw;
 	}
+}
+
+FBTCtlMessage CommProxy::getProxiedClients()
+{
+	FBTCtlMessage reply(messageTypeID("BTSCAN_REPLY"));
+	int n=0;
+	reply["info"]=FBTCtlMessage(MessageLayout::ARRAY); // feld anlegen damits immer da ist
+	this->forEachLocked([&n, &reply](const std::string &host_port, ProxyClientThread *t) {
+		reply["info"][n]["addr"]=host_port;
+		reply["info"][n]["name"]=host_port;
+		n++;
+	} );
+	return reply;
 }
