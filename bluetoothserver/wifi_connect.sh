@@ -16,12 +16,16 @@ echo "connecting to $SSID on $IFACE" >&2
 # Passwort direkt aus hostapd.conf auslesen (ignoriert auskommentierte Zeilen)
 PSK=$(grep -oP '^wpa_passphrase=\K.*' "$HOSTAPD_CONF")
 
-# in der conf/wifi.conf können die passwörter mit SSID=passwort gespeichert werden
+# in der conf/wifi.conf können die passwörter mit SSID=encryped_passwort gespeichert werden
+# encryped_passwort:
+#        key() { awk '/^Serial/ {print $3}' /proc/cpuinfo; }
+#        echo "pw: (ctrl+D, nicht enter drücken)" ; cat - | openssl enc -aes-256-cbc -pbkdf2 -a -A -pass file:<(key)
 if [ -f "conf/wifi.conf" ] ; then
-    source conf/wifi.conf
-    value="${!SSID}"
-    if [ $value ] ; then
-        PSK="$VALUE"
+	key=$(awk '/^Serial/ {print $3}' /proc/cpuinfo)
+	value=$(grep -m1 -oP "^\Q$SSID\E=\K.*" conf/wifi.conf)
+	if [[ $key && $value ]] ; then
+		pw=$(printf '%s' "$value" | openssl enc -d -aes-256-cbc -pbkdf2 -a -A -pass file:<(echo "$key"))
+        PSK="$pw"
     fi
 fi
 
