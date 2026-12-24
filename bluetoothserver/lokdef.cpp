@@ -110,17 +110,18 @@ bool readLokdef(std::vector<lokdef_t> &lokdef)
 	while (std::getline(f, line)) {
 		buffer = line.c_str();
 		lineNo++;
-		// printf("line %d\n",line);
+DEBUGF("line [%d]=%s", lineNo, line.c_str());
 		if(buffer[0] == '#') continue;
-		lokdef.emplace_back();
-		lokdef[n].currdir=1;
 		const char *pos=buffer;
 		const char *pos_end;
-		lokdef[n].addr=atoi(pos);
 		pos_end=getnext(&pos);
 		if(pos==NULL) {
+DEBUGF("pos==NULL");
 			continue;
 		}
+		lokdef.emplace_back();
+		lokdef[n].currdir=1;
+		lokdef[n].addr=atoi(pos);
 		lokdef[n].flags=str2decodertype(pos);
 		pos_end=getnext(&pos);
 		strncpy(lokdef[n].name, pos,  MIN((signed)sizeof(lokdef[n].name)-1, pos_end-pos));
@@ -171,6 +172,7 @@ bool readLokdef(std::vector<lokdef_t> &lokdef)
 	// listen-ende:
 	// 202612 kein leeres element am ende mehr! lokdef.emplace_back();
 
+dumpLokdef();
 	return true;
 }
 

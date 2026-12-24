@@ -435,7 +435,7 @@ continue;
 		// PLATINE ANSTEUERN ------------
 		// erddcd/srcpd/dcc:
 		// wegen X_MULTI könnten sich mehrere adressen geändert ham:
-		for(int i=0; i <= nLokdef; i++) {
+		for(int i=0; i < nLokdef; i++) {
 			if(changedAddrIndex[i]) {
 				// DEBUGF("clientthread changed addr_index=%d time since message received: %ldms", i, millis()-start);
 				changedAddrIndex[i]=false;
