@@ -369,7 +369,7 @@ rsn_pairwise=CCMP
 
 ### halbautomatisiert (2025: SO MACHEN)
 genaue Beschreibung (NICHT machen) : https://blog.thewalr.us/2017/09/26/raspberry-pi-zero-w-simultaneous-ap-and-managed-mode-wifi/
-
+hostapd wird über ifup ap0 gestartet
 ```
 apt-get install -y hostapd dnsmasq lighttpd
 # hostap + udev + dnsmasq + lighttp config anlegen:
@@ -416,7 +416,7 @@ macht das make install schon hostapd.conf: (channel kann irgendwas sein, nimmt d
 
 macht das make install schon  lighttpd:
 
-/etc/lighttpd/conf-enabled/redirect.conf
+/etc/lighttpd/conf-enabled/capture-portal.conf
 ```
    $HTTP["host"] != "raspi-lok" {
         url.redirect = ("" => "http://raspi-lok/")
@@ -430,7 +430,9 @@ macht das make install schon  lighttpd:
 dietpi-services
 => hostap + dnsmasq systemd controlled machen, exclude from service restart
 
-### serial0 abdrehen? => verhindert cpu throttle / stromsparen
+### /dev/ttyS0 serial0
+Beim Raspberry PI Zero W 1 ist /dev/ttyAMA0 mit dem Bluetooth Chip verbunden => kann man dort nicht abdrehen
+Auf anderen Raspis: verhindert cpu throttle / stromsparen, kann daher abgedreht werden
 	
 
 ### Stromsensor - INA219 testen
