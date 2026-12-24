@@ -241,6 +241,9 @@ void RaspiPWM::setFunction(int nFunc, bool *func) {
 void RaspiPWM::fullstop(bool stopAll, bool emergencyStop) {
 	this->setPWM(0);
 	printf("RaspiPWM::fullstop() done\n");
+	assert(lokdef.size() == 1);
+	lokdef[0].currspeed=0;
+	lokdef[0].lastClientID=0;
 }
 
 void RaspiPWM::dumpPins() {

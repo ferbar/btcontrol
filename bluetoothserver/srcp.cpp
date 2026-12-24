@@ -258,8 +258,7 @@ bool SRCP::getInfo(int addr, int *dir, int *dccSpeed, int nFunc, bool *func)
 
 void SRCP_Hardware::fullstop(bool stopAll, bool emergencyStop) {
 	int clientID=utils::getThreadClientID();
-	int addr_index=0;
-	while(lokdef[addr_index].addr) {
+	for(int addr_index=0; addr_index < (int) lokdef.size(); addr_index++) {
 		if(clientID)
 			DEBUGF("last client [%d]=%d",addr_index,lokdef[addr_index].currspeed);
 		if( (stopAll && (lokdef[addr_index].currspeed != 0) ) ||
@@ -272,7 +271,6 @@ void SRCP_Hardware::fullstop(bool stopAll, bool emergencyStop) {
 			this->sendLoco(addr_index, true);
 			lokdef[addr_index].lastClientID=0;
 		}
-		addr_index++;
 	}
 }
 
