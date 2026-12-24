@@ -25,4 +25,5 @@ Vorbereitung (Verzeichnis zum Beispiel `/tmp/run`, mit `conf/`, `img/` und `prot
 | `node test_btserver.mjs` | Protokoll über WebSocket (HELO, GETLOCOS, ACC, STOP, DIR, ungültige Nachrichten) |
 | `node multi_test.cjs <screenshot-dir>` | Lokliste, Mehrfachsteuerung, Funktionen pro Lok (Tipp aufs Bild), Notstop |
 | `node push_test.cjs` | Menü "Mit anderer Lok verbinden" (BTSCAN/BTPUSH, Antworten werden im Test simuliert) |
+| `node bat_test.cjs <screenshot-dir>` | Akku-Icon, Tipp aufs Icon (Spannung/Strom, nur dann Abfragen), Lok-Einstellungen |
 | `node ui_test.cjs <screenshot-dir>` | allgemeine UI, Reconnect (braucht eine Lok-Konfiguration mit genau 5 Funktionen, `conf/lokdef.csv.sample-raspi`) |
