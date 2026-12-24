@@ -26,6 +26,9 @@ powerMonitor.init.file=/sys/bus/i2c/devices/i2c-1/new_device
 powerMonitor.voltage.file=/sys/bus/i2c/devices/i2c-1/1-0040/hwmon/hwmon2/in1_input
 powerMonitor.voltage.max=16800
 powerMonitor.voltage.min=13600
+powerMonitor.resistor.file=/sys/bus/i2c/devices/i2c-1/1-0040/hwmon/hwmon2/shunt_resistor
+powerMonitor.resistor.value=100000
+powerMonitor.current.file=/sys/bus/i2c/devices/i2c-1/1-0040/hwmon/hwmon2/curr1_input
 
 # wenn RaspiPWM verwendet wird. Expressions siehe ParseExpr.cpp
 wiringpi.pin.12=pwm
