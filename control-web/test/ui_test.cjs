@@ -37,7 +37,7 @@ const S = process.argv[2] || '.'; // Verzeichnis für die Screenshots
   assert.equal(await page.locator('#headCard').isVisible(), false);   // header nur wenn nicht verbunden
   assert.equal(await page.evaluate(() => localStorage.getItem('btcontrol.loco')), '3');   // lok gemerkt
   console.log('status:', await page.textContent('#status'));
-  console.log('loko  :', await page.textContent('#locoName'), '| bild sichtbar:', await page.locator('#locoImg').isVisible());
+  console.log('loko  :', await page.textContent('#locoName'), '| bild sichtbar:', await page.locator('#locoImgs img:visible').count());
   const funcs = await page.$$eval('#funcs button', (bs) => bs.map((b) => `${b.dataset.nr}:${b.textContent.trim()}[${b.getAttribute('aria-pressed')}]`));
   console.log('funktionen:', funcs.join(' | '));
   assert.equal(funcs.length, 5);                   // 10 slots, 5 leere ausgeblendet
@@ -167,7 +167,7 @@ const S = process.argv[2] || '.'; // Verzeichnis für die Screenshots
   const queryServerSpeed = () => new Promise((resolve, reject) => {
     const w = new WebSocket('ws://127.0.0.1:3031/');
     let n = 0;
-    w.onmessage = (e) => { if (n++ === 0) w.send('{"type":"GETLOCOS"}'); else { w.close(); resolve(JSON.parse(e.data).info[0].speed); } };
+    w.onmessage = (e) => { if (n++ === 0) w.send('{"_type":"GETLOCOS"}'); else { w.close(); resolve(JSON.parse(e.data).info[0].speed); } };
     w.onerror = reject;
   });
   let serverSpeed = 99;
@@ -196,17 +196,17 @@ const S = process.argv[2] || '.'; // Verzeichnis für die Screenshots
     const pending = [];   // POM requests - der server antwortet der reihe nach, wir tauschen nur den wert der antwort aus
     ws.onMessage((m) => {
       const j = JSON.parse(m);
-      if (j.type === 'POM') { pending.push(j); if (j.cv === 266 && j.value !== -1) volSets.push(j.value); }
+      if (j._type === 'POM') { pending.push(j); if (j.cv === 266 && j.value !== -1) volSets.push(j.value); }
       server.send(m);
     });
     server.onMessage((m) => {
       if (stall) return;
       const j = JSON.parse(m);
-      if (j.type === 'GETLOCOS_REPLY' && j.info.length === 1) {              // zweite lok vortäuschen (gleiche adresse, anderer name)
+      if (j._type === 'GETLOCOS_REPLY' && j.info.length === 1) {              // zweite lok vortäuschen (gleiche adresse, anderer name)
         j.info.push({ ...j.info[0], name: 'zweite Lok' });
         m = JSON.stringify(j);
       }
-      if (j.type === 'POM_REPLY') {
+      if (j._type === 'POM_REPLY') {
         const q = pending.shift();
         if (q.cv === -20) j.value = 500;                                      // CV_CV_BAT -> cv 500
         else if (q.cv === 500) j.value = 204;                                 // 204/255 = 80 %
@@ -232,14 +232,15 @@ const S = process.argv[2] || '.'; // Verzeichnis für die Screenshots
   await page2.evaluate(() => window.scrollTo(0, 1000));
   assert.ok(Math.abs((await page2.locator('#menuBtn').boundingBox()).y - mb.y) < 1);   // bleibt beim scrollen
 
-  // lokauswahl-dialog: 2 loks, erste ausgewählt, auswahl der zweiten lädt sie und schließt den dialog
+  // lokauswahl-dialog: 2 zeilen (checkbox, bild, text), aktuelle lok markiert, klick auf den text wählt die zweite und schließt den dialog
   await page2.click('#menuBtn');
   assert.equal(await page2.locator('#miLoco').isDisabled(), false);
   await page2.click('#miLoco');
-  assert.equal(await page2.locator('#locoList input').count(), 2);
-  assert.equal(await page2.locator('#locoList input').nth(0).isChecked(), true);
+  assert.equal(await page2.locator('.locoRow').count(), 2);
+  assert.equal(await page2.locator('.locoRow').nth(0).getAttribute('class'), 'locoRow cur');
+  assert.equal(await page2.locator('#locoPick').isVisible(), false);   // nichts angehakt -> kein button
   await page2.screenshot({ path: S + '/ui_5b_locodlg.png' });
-  await page2.locator('#locoList input').nth(1).check();
+  await page2.locator('.locoRow').nth(1).locator('.pick').click();
   await page2.waitForFunction(() => document.getElementById('locoName').textContent === 'zweite Lok');
   assert.equal(await page2.locator('#locoDlg').isVisible(), false);
 

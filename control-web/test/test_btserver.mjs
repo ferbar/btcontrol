@@ -7,11 +7,11 @@ import { BtSocket } from '../btsocket.js';
 const url = process.argv[2] || 'ws://127.0.0.1:3031/';
 const bt = new BtSocket(url);
 const helo = await bt.connect();
-assert.equal(helo.type, 'HELO');
+assert.equal(helo._type, 'HELO');
 const locos = await bt.request('GETLOCOS');
-assert.equal(locos.type, 'GETLOCOS_REPLY');
+assert.equal(locos._type, 'GETLOCOS_REPLY');
 const addr = locos.info[0].addr;
-assert.equal((await bt.request('PING')).type, 'STATUS_REPLY');
+assert.equal((await bt.request('PING'))._type, 'STATUS_REPLY');
 const f = await bt.request('GETFUNCTIONS', { addr });
 assert.ok(f.info.length > 0);
 const img = await bt.request('GETIMAGE', { imgname: locos.info[0].imgname });
@@ -27,7 +27,7 @@ s = await bt.request('DIR', { addr, dir: newDir });
 assert.equal(s.info[0].speed, newDir);
 
 // ungültige nachricht -> close 1007 mit begründung, server läuft weiter
-for (const bad of ['{"type":"NOPE"}', '{"type":"ACC"}', '{"type":"ACC","addr":"x"}', 'kein json', '{"type":"ACC","addr":3,"x":1}']) {
+for (const bad of ['{"_type":"NOPE"}', '{"_type":"ACC"}', '{"_type":"ACC","addr":"x"}', 'kein json', '{"_type":"ACC","addr":3,"x":1}']) {
   const b = new BtSocket(url); await b.connect();
   const closed = new Promise((r) => (b.onclose = r));
   b.ws.send(bad);
