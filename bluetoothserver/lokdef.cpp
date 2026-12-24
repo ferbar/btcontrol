@@ -42,13 +42,10 @@ std::vector<lokdef_t> lokdef;
  */
 int getAddrIndex(const std::vector<lokdef_t> &lokdef, int addr)
 {
-	int i=0;
-	//for(const auto& lok : lokdef) {
-	while(lokdef[i].addr) {
+	for(std::size_t i=0; i < lokdef.size(); i++) {
 		if(lokdef[i].addr==addr) {
 			return i;
 		}
-		i++;
 	}
 	throw std::runtime_error("getAddrIndex: invalid address " + utils::to_string(addr));
 }
@@ -172,22 +169,19 @@ bool readLokdef(std::vector<lokdef_t> &lokdef)
 		n++;
 	}
 	// listen-ende:
-	lokdef.emplace_back();
+	// 202612 kein leeres element am ende mehr! lokdef.emplace_back();
 
 	return true;
 }
 
 void dumpLokdef(const std::vector<lokdef_t> &lokdef)
 {
-	int n=0;
 	printf("----------------- dump lokdef -------------------------\n");
-	while(lokdef[n].addr) {
+	for(std::size_t n=0; n < lokdef.size(); n++) {
 		printf("addr:%d flags:%d, name:%s, img:%s, nFunc:%d,", lokdef[n].addr, lokdef[n].flags, lokdef[n].name, lokdef[n].imgname, lokdef[n].nFunc);
 		for(int i=0; i < lokdef[n].nFunc; i++) {
 			printf("%s:%d ",lokdef[n].func[i].name,lokdef[n].func[i].ison);
 		}
 		printf("currspeed:%d currdir:%d\n",lokdef[n].currspeed,lokdef[n].currdir);
-		n++;
-
 	}
 }

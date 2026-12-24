@@ -51,11 +51,8 @@ void ClientThread::setLokStatus(FBTCtlMessage &reply, lastStatus_t *lastStatus)
 {
 	// FBTCtlMessage test(messageTypeID("PING_REPLY"));
 	int n=0;
-	int i=0;
 	reply["info"]=FBTCtlMessage(MessageLayout::ARRAY); // feld anlegen damits immer da ist
-	while(lokdef[i].addr) {
-	#warning: auf std:: iterator loop umbaun
-	//for(const auto& lok : lokdef) {
+	for(std::size_t i=0; i < lokdef.size(); i++) {
 		int func=0;
 		for(int j=0; j < lokdef[i].nFunc; j++) {
 			if(lokdef[i].func[j].ison)
@@ -77,7 +74,6 @@ void ClientThread::setLokStatus(FBTCtlMessage &reply, lastStatus_t *lastStatus)
 			reply["info"][n]["functions"]=func;
 			n++;
 		}
-		i++;
 	}
 	commProxy.setLokStatus(reply);
 }
@@ -128,14 +124,13 @@ void ClientThread::run()
 	this->protocol->handshake();
 	try {
 
-	int nLokdef=0;
-	while(lokdef[nLokdef].addr) nLokdef++;
-	lastStatus_t lastStatus[nLokdef+1];
+	int nLokdef=lokdef.size();
+	lastStatus_t lastStatus[nLokdef];
 	bzero(lastStatus, sizeof(lastStatus));
-	for(int i=0; i <= nLokdef; i++) { lastStatus[i].func=-1; }
-	bool changedAddrIndex[nLokdef+1];
+	for(int i=0; i < nLokdef; i++) { lastStatus[i].func=-1; }
+	bool changedAddrIndex[nLokdef];
 	#warning: drüber nachdenken obs nicht einfacher wäre beim 1. connect den kompletten status zu schicken? dann bräuche der client nicht func/speed aus GETFUNCTIONS nehmen
-	for(int i=0; i <= nLokdef; i++) { changedAddrIndex[i] = false; }
+	for(int i=0; i < nLokdef; i++) { changedAddrIndex[i] = false; }
 
 
 	NOTICEF("%d:hello done, enter main loop",this->clientID);
@@ -296,24 +291,9 @@ continue;
 				sendStatusReply(lastStatus);
 				changedAddrIndex[addr_index]=true;
 
-/*
-			} else if(STREQ(cmd,"select")) { // ret = lokname
-				int new_addr=atoi(param1);
-				DEBUGF("%d:neue lok addr:%d\n",startupdata->clientID,new_addr);
-				int new_addr_index=getAddrIndex(new_addr);
-				if(new_addr_index >= 0) {
-					addr=new_addr;
-					addr_index=new_addr_index;
-					snprintf(buffer,sizeof(buffer)," %s\n",lokdef[addr_index].name);
-					sendToPhone(buffer);
-				} else {
-					sendToPhone(" invalid id\n");
-				}
-*/
 			} else if(cmd.isType("GETLOCOS")) { // liste mit eingetragenen loks abrufen, format: <name>;<adresse>;...\n
 				FBTCtlMessage reply(messageTypeID("GETLOCOS_REPLY"));
-				int i=0;
-				while(lokdef[i].addr) {
+				for(std::size_t i=0; i < lokdef.size(); i++) {
 					reply["info"][i]["addr"]=lokdef[i].addr;
 					reply["info"][i]["name"]=lokdef[i].name;
 					reply["info"][i]["imgname"]=lokdef[i].imgname;
@@ -328,7 +308,6 @@ continue;
 							func |= 1 << j;
 					}
 					reply["info"][i]["functions"]=func;
-					i++;
 				}
 				commProxy.addGetLocos(reply);
 				// reply.dump();
@@ -445,42 +424,6 @@ continue;
 				ERRORF("/%d:----------------- invalid/unimplemented command (%d,%s)------------------------",
 					this->protocol->msgNum, cmd.getType(), messageTypeName(cmd.getType()).c_str());
 				cmd.dump();
-			/*
-			if(memcmp(cmd,"invalid_key",10)==0) {
-				DEBUGF("%d:invalid key ! param1: %s\n",startupdata->clientID,param1);
-				bool notaus=false;
-				/ *
-				int i=0;
-				int row=-1;
-				while(lokdef[i].addr) {
-					if(lokdef[i].addr==addr) {
-						row=i;
-						break;
-					}
-					i++;
-				}
-				if(row >= 0) {
-					if(strcmp(param1,"(49)")==0) {
-						lokdef[i].func[0].ison = ! lokdef[i].func[0].ison;
-					} else if(strcmp(param1,"(55)")==0) {
-						lokdef[i].func[1].ison = ! lokdef[i].func[1].ison;
-					} else if(strcmp(param1,"(51)")==0) {
-						lokdef[i].func[2].ison = ! lokdef[i].func[2].ison;
-					} else if(strcmp(param1,"(57)")==0) {
-						lokdef[i].func[3].ison = ! lokdef[i].func[3].ison;
-					} else {
-						notaus=true;
-					}
-				} else {
-					notaus=true;
-				}
-				* /
-				if(notaus) {
-					DEBUGF("notaus\n");
-					lokdef[addr_index].currspeed=0;
-					emergencyStop=true;
-				}
-				*/
 			}
 		} else {
 			NOTICEF("message already processed by proxy, sending reply");
@@ -488,18 +431,6 @@ continue;
 			this->protocol->sendMessage(proxyRet);
 		}
 
-		/*
-		// REPLY SENDEN -----------------
-		int funcbits=0;
-		for(int i=0; i < lokdef[addr_index].nFunc; i++) {
-			if(lokdef[addr_index].func[i].ison) {
-				funcbits |= (1 << i);
-			}
-		}
-		snprintf(buffer,sizeof(buffer),"%d %d %d %04x\n",nr,
-			lokdef[addr_index].addr,lokdef[addr_index].currspeed,funcbits);
-		sendToPhone(buffer);
-		*/
 
 		// PLATINE ANSTEUERN ------------
 		// erddcd/srcpd/dcc:

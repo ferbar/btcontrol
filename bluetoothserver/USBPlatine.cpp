@@ -138,7 +138,7 @@ int USBPlatine::sendPOM(int addr, int cv, int value) {
 				if(filename != "") {
 					std::string svalue=readFile(filename);
 					int i = stoi(svalue);
-					DEBUGF("BAT $d raw value: %d", cv, i);
+					DEBUGF("BAT %d raw value: %d", cv, i);
 					if(cv == CV_BAT) {
 						return (i - this->powerMonitoringVoltageMin) * 255 / (this->powerMonitoringVoltageMax - this->powerMonitoringVoltageMin);
 					} else {
