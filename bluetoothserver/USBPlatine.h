@@ -40,5 +40,6 @@ private:
 	std::string powerMonitorVoltageFile ;
 	int powerMonitoringVoltageMin;
 	int powerMonitoringVoltageMax;
+	std::string powerMonitorCurrentFile;
 };
 #endif // define USBPLATINE_H

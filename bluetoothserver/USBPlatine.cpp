@@ -21,6 +21,7 @@ USBPlatine::USBPlatine(bool debug) : debug(debug)
 		if(initFile != NOT_SET) {
 			writeFile(initFile, initValue);
 		}
+
 		std::string min = config.get("powerMonitor.voltage.min");
 		if(min != NOT_SET) {
 			this->powerMonitoringVoltageMin=stoi(min);
@@ -30,6 +31,17 @@ USBPlatine::USBPlatine(bool debug) : debug(debug)
 			this->powerMonitoringVoltageMax=stoi(max);
 		}
 		this->powerMonitorVoltageFile=voltageFile;
+
+		std::string currentFile = config.get("powerMonitor.current.file");
+		if(currentFile != NOT_SET) {
+			std::string resistorFile = config.get("powerMonitor.resistor.file");
+			std::string resistorValue = config.get("powerMonitor.resistor.value");
+			if(resistorFile != NOT_SET) {
+				writeFile(resistorFile, resistorValue);
+			}
+			this->powerMonitorCurrentFile=currentFile;
+		}
+
 	}
 	} catch(std::exception &errormsg) {
 		ERRORF("USBPlatine::USBPlatine init I2C ADC: %s",errormsg.what());
@@ -115,12 +127,26 @@ int USBPlatine::sendPOM(int addr, int cv, int value) {
 		if(cv == CV_CV_BAT) {
 			return CV_BAT;
 		}
-		if(cv == CV_BAT) {
+		if(cv == CV_BAT || cv == CV_BAT_RAW || cv == CV_BAT_CURR) {
 			try {
-				std::string voltage=readFile(this->powerMonitorVoltageFile);
-				int i = stoi(voltage);
-				DEBUGF("BAT Voltage raw value: %d",i);
-				return (i - this->powerMonitoringVoltageMin) * 255 / (this->powerMonitoringVoltageMax - this->powerMonitoringVoltageMin);
+				std::string filename;
+				if(cv == CV_BAT_CURR) {
+					filename=this->powerMonitorCurrentFile;
+				} else {
+					filename=this->powerMonitorVoltageFile;
+				}
+				if(filename != "") {
+					std::string svalue=readFile(filename);
+					int i = stoi(svalue);
+					DEBUGF("BAT $d raw value: %d", cv, i);
+					if(cv == CV_BAT) {
+						return (i - this->powerMonitoringVoltageMin) * 255 / (this->powerMonitoringVoltageMax - this->powerMonitoringVoltageMin);
+					} else {
+						return i;
+					}
+				} else {
+					return -1;
+				}
 			} catch(std::exception &e) {
 				return -1;
 			}
