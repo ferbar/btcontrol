@@ -862,24 +862,22 @@ void GuiViewControlLocoSelectLoco::loop() {
 	if(this->needUpdate) {
     this->drawButtons();
 		DEBUGF("GuiViewControlLocoSelectLoco::loop needUpdate - firstLoco:%d fontheight:%d", this->firstLocoDisplayed, tft.fontHeight());
-		int n=0;
     // -20 damit wir die up down buttons nicht auch noch löschen
 		tft.setTextPadding(tft.width()-18-20);
-		while(controlClientThread.lokdef[n].addr) {
+		for(int n=0; n < controlClientThread.lokdef.size(); n++) {
 			if(n==controlClientThread.selectedAddrIndex) {
 				tft.setTextColor(TFT_BLACK, TFT_GREEN);
 			} else {
 				tft.setTextColor(TFT_GREEN, TFT_BLACK);
 			}
 			int sumx=tft.drawString(String(" ") + controlClientThread.lokdef[n].name+"", 18 , (n-this->firstLocoDisplayed) * tft.fontHeight() );
-      // bug: sumx stimmt nicht ganz
-      sumx-=1;
-      // clear rest:
-      // -20 damit wir die up down buttons nicht auch noch löschen
-      // NOTICEF("[%d] draw loco sumx:%d", n, sumx);
-      //tft.fillRect(18+sumx, (n-this->firstLocoDisplayed) * tft.fontHeight(), tft.width()-sumx-18-20, tft.fontHeight(), TFT_BLACK /* n%2 ? TFT_RED : TFT_CYAN */);
-      drawCachedImage(controlClientThread.lokdef[n].imgname, 0, (n-this->firstLocoDisplayed) * tft.fontHeight() );
-			n++;
+			// bug: sumx stimmt nicht ganz
+			sumx-=1;
+			// clear rest:
+			// -20 damit wir die up down buttons nicht auch noch löschen
+			// NOTICEF("[%d] draw loco sumx:%d", n, sumx);
+			//tft.fillRect(18+sumx, (n-this->firstLocoDisplayed) * tft.fontHeight(), tft.width()-sumx-18-20, tft.fontHeight(), TFT_BLACK /* n%2 ? TFT_RED : TFT_CYAN */);
+			drawCachedImage(controlClientThread.lokdef[n].imgname, 0, (n-this->firstLocoDisplayed) * tft.fontHeight() );
 		}
     tft.setTextPadding(0);
     this->needUpdate=false;

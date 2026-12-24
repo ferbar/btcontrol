@@ -19,17 +19,12 @@ ControlClientThread::ControlClientThread(bool autodelete) : Thread(autodelete), 
 
 lokdef_t &ControlClientThread::getCurrLok()
 {
-  if(this->selectedAddrIndex < 0)
-    throw std::runtime_error("ControlClientThread::getCurrLok() invalid selectedAddrIndex");
-  int i=0;
-  #warning: if this->selectedAddrIndex >= lokdef.size throw ....
-  while(lokdef[i].addr) {
-    if(this->selectedAddrIndex == i) {
-      return lokdef[this->selectedAddrIndex];
-    }
-    i++;
-  }
-  throw std::runtime_error("ControlClientThread::getCurrLok() invalid selectedAddrIndex");
+	if(this->selectedAddrIndex < 0)
+		throw std::runtime_error("ControlClientThread::getCurrLok() invalid selectedAddrIndex");
+	if(this->selectedAddrIndex >= (int) lokdef.size()) {
+		throw std::runtime_error("ControlClientThread::getCurrLok() invalid selectedAddrIndex");
+	}
+	return lokdef[this->selectedAddrIndex];
 }
 
 
