@@ -10,6 +10,7 @@ bluetoothserver/digispark_test
 bluetoothserver/conf/btserver.conf
 bluetoothserver/conf/lokdef.csv
 bluetoothserver/conf/initbtrail.conf
+bluetoothserver/conf/wifi.conf
 bluetoothserver/sound/
 bluetoothserver/tags
 bluetoothserver/protocol.h
