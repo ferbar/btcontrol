@@ -114,6 +114,7 @@ DEBUGF("line [%d]=%s", lineNo, line.c_str());
 		if(buffer[0] == '#') continue;
 		const char *pos=buffer;
 		const char *pos_end;
+		int addr=atoi(pos);
 		pos_end=getnext(&pos);
 		if(pos==NULL) {
 DEBUGF("pos==NULL");
@@ -121,7 +122,7 @@ DEBUGF("pos==NULL");
 		}
 		lokdef.emplace_back();
 		lokdef[n].currdir=1;
-		lokdef[n].addr=atoi(pos);
+		lokdef[n].addr=addr;
 		lokdef[n].flags=str2decodertype(pos);
 		pos_end=getnext(&pos);
 		strncpy(lokdef[n].name, pos,  MIN((signed)sizeof(lokdef[n].name)-1, pos_end-pos));
