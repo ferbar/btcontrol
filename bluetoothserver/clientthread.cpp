@@ -389,6 +389,7 @@ continue;
 						DEBUGF("SSID: %s", ssid.c_str());
 						reply["info"][n]["addr"]=ssid;
 						reply["info"][n]["name"]=ssid;
+						n++;
 					}
 					DEBUGF("returning");
 					reply.dump();
