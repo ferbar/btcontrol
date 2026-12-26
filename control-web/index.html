@@ -850,6 +850,7 @@ async function connect() {
     };
     const helo = await bt.connect();                       // wartet auf HELO vom Server
     setStatus('verbunden');
+    resetTransient();
     if (connectedBefore) reconnects++;                     // erfolgreiche Wiederverbindungen seit dem Laden der Seite
     connectedBefore = true;
     $('infoReconnects').textContent = reconnects;
@@ -891,6 +892,18 @@ async function connect() {
   }
 }
 
+// Zustand der nur für die jeweilige Verbindung gilt: bei jeder (Wieder-)Verbindung zurücksetzen, sonst bleibt z.B. ein
+// "Lok wechselt das WLAN" oder ein im Verbindungsabbruch gescheitertes Bild bis zum Neuladen der Seite hängen
+function resetTransient() {
+  pushExpectDrop = null;
+  scanRun++;                                               // laufende WLAN-Suche beenden
+  pushSetPick(null);
+  $('pushGo').disabled = $('pushRescan').disabled = false;
+  if (!$('pushDlg').open) pushMsg('');
+  for (const [name, p] of imgCache) p.then((u) => { if (!u) imgCache.delete(name); });   // keine Bilder merken die nicht geladen werden konnten
+  batExtBusy = false;
+}
+
 function cleanup() {
   clearInterval(pingTimer); pingTimer = null;
   clearInterval(batTimer); batTimer = null;
@@ -917,6 +930,10 @@ function pauseConnection() {
   }
   setStatus('pausiert (Tab im Hintergrund)');
 }
+// Netz wieder da (z.B. nach dem WLAN-Wechsel am Handy): nicht auf den Retry-Timer warten
+window.addEventListener('online', () => {
+  if (!paused && !bt) { clearTimeout(retryTimer); connect(); }
+});
 document.addEventListener('visibilitychange', () => {
   if (document.hidden) {
     pauseConnection();

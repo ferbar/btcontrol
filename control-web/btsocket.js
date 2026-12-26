@@ -12,21 +12,24 @@ export class BtSocket {
     this._waiting = [];      // {resolve,reject} - server antwortet immer genau 1x pro command (FIFO)
   }
 
+  /** @param {number} timeoutMs so lange auf HELO warten (ein Verbindungsversuch ins Leere hängt sonst minutenlang) */
   /** @returns {Promise<object>} HELO message */
-  connect() {
+  connect(timeoutMs = 5000) {
     return new Promise((resolve, reject) => {
       const ws = (this.ws = new WebSocket(this.url));
       let opened = false;
+      const timer = setTimeout(() => { reject(new Error('Zeitüberschreitung beim Verbinden')); try { ws.close(); } catch (_) {} }, timeoutMs);
       this._waiting.push({
         resolve: (helo) => {
+          clearTimeout(timer);
           this.helo = helo;
           if (helo._type !== 'HELO') return reject(new Error('erste message ist ' + helo._type));
           resolve(helo);
         },
-        reject,
+        reject: (e) => { clearTimeout(timer); reject(e); },
       });
       ws.onopen = () => { opened = true; };
-      ws.onerror = () => { if (!opened) reject(new Error('WebSocket connect fehlgeschlagen: ' + this.url)); };
+      ws.onerror = () => { if (!opened) reject(new Error('WebSocket connect fehlgeschlagen: ' + this.url)); };   // (die _waiting-Einträge räumen den Timer ab)
       ws.onclose = (e) => {
         const err = new Error('connection closed (' + e.code + (e.reason ? ': ' + e.reason : '') + ')');
         for (const w of this._waiting.splice(0)) w.reject(err);
