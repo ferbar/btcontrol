@@ -17,6 +17,8 @@ ExecStart=/root/dev/btcontrol/bluetoothserver/btserver
 #ExecStop=/
 Restart=on-failure
 RestartSec=5
+# beim stoppen nur das btcontrol killen und nicht gleich den wpa_supplicant mit...
+KillMode=process
 
 [Install]
 WantedBy=multi-user.target

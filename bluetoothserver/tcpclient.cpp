@@ -116,7 +116,7 @@ void TCPClient::connect(const char *host, int port)
 	socketAddr.sin_family=ServerHost->h_addrtype;
 	memcpy(&socketAddr.sin_addr,ServerHost->h_addr_list[0],sizeof(socketAddr.sin_addr)); 
 	socketAddr.sin_port= htons(port);
-	if ((so = socket(AF_INET, SOCK_STREAM, 0 )) == -1) {
+	if ((so = socket(AF_INET, SOCK_STREAM | SOCK_CLOEXEC, 0 )) == -1) {
 		perror("socket()");
 		throw std::runtime_error(utils::format("error creating socket (%s)", strerror(errno)));
 	}

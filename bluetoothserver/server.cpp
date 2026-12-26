@@ -64,7 +64,7 @@ int Server::createListenSocket(int port)
 	bzero((char *)&address, sizeof(address));
 	address.sin_family = AF_INET;
 	address.sin_port = htons(port);
-	int so = socket(AF_INET, SOCK_STREAM, 0);
+	int so = socket(AF_INET, SOCK_STREAM | SOCK_CLOEXEC, 0);
 	if(so < 0) {
 		perror("Error in socket ");
 		abort();
