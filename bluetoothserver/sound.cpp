@@ -378,26 +378,27 @@ return;
 }
 
 Sound::~Sound() {
-	DEBUGF("Sound::[%p] ~Sound()",this->handle);
+	DEBUGF("Sound::[%p] ~Sound()", this->handle);
 	this->close();
-	DEBUGF("Sound::[%p] ~Sound() done",this->handle);
 	if(Sound::soundObjects==0) {
+		DEBUGF("Sound::~Sound() free_global");
 		snd_config_update_free_global();
 	}
+	DEBUGF("Sound::[%p] ~Sound() done", this->handle);
 }
 
 void Sound::close(bool waitDone) {
-	DEBUGF("Sound::[%p]close()",this->handle);
+	DEBUGF("Sound::[%p] close()", this->handle);
 	// ohne lock: race condition: wenn close() in 2 threads in snd_pcm_drain hängtstirbt snd_pcm_close weil dann this->handle == null
 	Lock closeLock(this->mutex);
 	if(this->handle) {
 		if(waitDone) {
-			DEBUGF("Sound::[%p]close() -- wait till done",this->handle);
+			DEBUGF("Sound::[%p] close() -- wait till done", this->handle);
 			snd_pcm_drain(this->handle); // darauf warten bis alles bis zum ende gespielt wurde
 		}
 		snd_pcm_close(this->handle);
 		this->handle=NULL;
-		DEBUGF("Sound::[%p]close() -- closed",this->handle);
+		DEBUGF("Sound::[%p] close() -- closed", this->handle);
 	}
 }
 
@@ -1163,7 +1164,6 @@ void PlayAsyncData::run() {
 	sound.writeSound(this->sample.wav);
 	// warten bis sound fertig gespielt wurde:
 	sound.close(true);
-	this->done();
 }
 
 FahrSound::~FahrSound() {
@@ -1224,13 +1224,17 @@ void FahrSound::kill() {
 }
 */
 
-void FahrSoundPlayFuncAsyncData::done() {
-	// DEBUGF("FahrSoundPlayFuncAsyncData::done ************************************* %d\n", this->func);
+void FahrSoundPlayFuncAsyncData::run() {
+	// DEBUGF("FahrSoundPlayFuncAsyncData::run ************************************** %d", this->func);
+	PlayAsyncData::run();
+	// DEBUGF("FahrSoundPlayFuncAsyncData::done ************************************* %d", this->func);
 	lokdef[0].func[this->func].ison=false;
 }
 
 void FahrSound::startPlayFuncSound() {
-	DEBUGF("FahrSound::startPlayFuncSound #####################################");
+	DEBUGF("FahrSound::startPlayFuncSound ##################################### %d=%s, %d=%s",
+		SOUND_FUNC_NUM_HORN, horn.isPlaying() ? "running" : "stopped",
+		SOUND_FUNC_NUM_WHISTLE, whistle.isPlaying() ? "running" : "stopped" );
 	static PlayAsync horn;
 	static PlayAsync whistle;
 	if(lokdef[0].func[SOUND_FUNC_NUM_HORN].ison && ! horn.isPlaying() && (this->soundFiles->funcSound[CFG_FUNC_SOUND_HORN] )) {

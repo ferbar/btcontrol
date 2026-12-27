@@ -56,7 +56,7 @@ public:
 	const Sample &sample;
 	int position;
 	void run();
-	virtual void done() { printf("PlayAsyncData:done ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~\n"); };
+	virtual const char *which() { return "PlayAsyncData"; };
 };
 
 class PlayAsync {
@@ -85,7 +85,7 @@ public:
 	FahrSoundPlayFuncAsyncData(const Sample &sample, int func) : PlayAsyncData(sample,0), func(func) {
 	//	printf("FahrSoundPlayFuncAsyncData::FahrSoundPlayFuncAsyncData =======================================\n");
 	};
-	virtual void done();
+	void run();
 private:
 	int func;
 };
@@ -114,6 +114,7 @@ public:
 	bool doRun;
 	int currFahrstufe; // -1 aus, 0 stop, 1 ... n fahren
 	int currSpeed;
+	virtual const char *which() { return "FahrSound"; };
 private:
 
 public:

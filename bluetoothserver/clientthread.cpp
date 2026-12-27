@@ -82,6 +82,7 @@ void ClientThread::sendStatusReply(lastStatus_t *lastStatus)
 {
 	FBTCtlMessage reply(messageTypeID("STATUS_REPLY"));
 	setLokStatus(reply,lastStatus);
+	// DEBUGF("ClientThread::sendStatusReply");
 	// reply.dump();
 	this->protocol->sendMessage(reply);
 }
