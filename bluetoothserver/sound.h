@@ -76,6 +76,7 @@ public:
 	void play(PlayAsyncData *data);
 	// geht nur mit play
 	bool isPlaying() { return this->data != NULL && this->data->isRunning();};
+	void dump();
 private:
 	PlayAsyncData *data;
 };
