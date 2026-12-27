@@ -1,5 +1,5 @@
 .SUFFIXES:
-.PHONY: tags clean help
+.PHONY: tags stdtags clean help
 
 SHELL:=/bin/bash
 CFLAGS=-g -O0 -Wall -Wformat -DSERVER -DDEBUG_MUTEX -DLOG_FILENAME
@@ -146,7 +146,7 @@ Makefile.config:
 	@# gibts unter linux immer (am esp32 nicht)
 	@if echo '#include <backtrace.h>' | $(CXX) -E -x c++ - >/dev/null 2>&1 ; then \
 		echo "found libbacktrace "; \
-		echo -e "CFLAGS+=-DHAVE_BACKTRACE\nLDFLAGS+=-lbacktrace" >> Makefile.config ; \
+		echo -e "CFLAGS+=-DHAVE_BACKTRACE\nLDFLAGS+=-lbacktrace -ldl" >> Makefile.config ; \
 	else \
 		echo "CFLAGS+=-DHAVE_EXECINFO" >> Makefile.config ;\
 	fi
@@ -156,8 +156,9 @@ btserver: Makefile.config fbtctl_message.o BTcommClient.o message_layout.o serve
 	${CPP} $(filter %.o, $+) ${LDFLAGS} -o btserver
 
 # Hilfsprogramm für den Hub: findet Loks per Avahi und meldet sie über die Pipe an den btserver (braucht libavahi-client-dev, nicht Teil von "all")
-btavahi: btavahi.cpp
-	${CPP} -std=gnu++11 -g -Wall $< -o $@ -lavahi-client -lavahi-common
+btavahi: btavahi.cpp CommProxy.cpp
+	# hack: von der CommProxy.cpp nur die eine funktion nehmen die auch wirklich gebraucht wird, $^ alle abhängigkeiten, nur ein einziges mal
+	${CPP} ${CFLAGS} -DBTAVAHI -ffunction-sections -fdata-sections $^ -Wl,--gc-sections -Wl,--unresolved-symbols=ignore-in-object-files -o $@ -lavahi-client -lavahi-common
 
 digispark_test: USBDigispark.cpp utils.o
 	${CPP} ${CFLAGS} ${LDFLAGS} $+ -DDIGISPARK_TEST -o digispark_test
@@ -192,11 +193,11 @@ loop:
 	done ;
 
 install_lighttpd:
-	echo "########### setting lighttpd config ###########" ; \
+	@echo "########### setting lighttpd config ###########" ; \
 	{ [[ -d /etc/lighttpd/conf-enabled/ ]] && LIGHTTPD_CONF="/etc/lighttpd/conf-enabled/"; } || { [[ -d /etc/lighttpd/vhosts.d ]] && LIGHTTPD_CONF="/etc/lighttpd/vhosts.d"; } || LIGHTTPD_CONF="" ; \
 	if [ "$$LIGHTTPD_CONF" ] ; then \
 			cp etc/lighttpd/capture-portal.conf $$LIGHTTPD_CONF ; \
-			{ [[ -d /srv/www/htdocs ]] && HTTP_ROOT="/srv/www/htdocs/"; } || { [[ -d /var/www/html ]] && HTTP_ROOT="/var/www/html/"; } || { echo "http root not found!" >&2; exit 1 ; } ; \
+			{ [[ -d /srv/www/htdocs ]] && HTTP_ROOT="/srv/www/htdocs"; } || { [[ -d /var/www/html ]] && HTTP_ROOT="/var/www/html"; } || { echo "http root not found!" >&2; exit 1 ; } ; \
 			if [ ! -f $$HTTP_ROOT/index.html ] ; then \
 				cp ../control-web/index.html $$HTTP_ROOT/ ; \
 				cp ../control-web/btsocket.js $$HTTP_ROOT/ ; \
@@ -219,6 +220,7 @@ install: install_lighttpd
 		btout=$$(bluetoothctl --version) ; \
 		regex='([0-9])\.[0-9]' ; \
 		if [[ "$$btout" =~ $$regex ]] ; then \
+			echo "########### setting bluez config ###########" ; \
 			echo "blutoothctl version: $${BASH_REMATCH[1]}" ; \
 			v="$${BASH_REMATCH[1]}" ; \
 			if [ $$v -ge 5 ] ; then \
@@ -232,8 +234,7 @@ install: install_lighttpd
 				fi ; \
 			fi ; \
 		else \
-			echo "Error finding bluez version!" ; \
-			exit 1 ; \
+			echo "########### skipping bluez config (not found) ###########" ; \
 		fi ; \
 		if [ ! -f ~/.bashrc-save-btcontrol -a -f ~/.bashrc ] ; then \
 			mv ~/.bashrc ~/.bashrc-save-btcontrol ; \
@@ -295,17 +296,20 @@ install: install_lighttpd
 			~/bin/ ; \
 	fi
 	cp etc/avahi/services/btcontrol.service /etc/avahi/services/
-	cp etc/systemd/system/btcontrol.service /etc/systemd/system/
-	cp etc/systemd/system/btcontrol-initbt.service /etc/systemd/system/
+	cp etc/systemd/system/btcontrol.service /etc/systemd/system/ && systemctl enable btcontrol.service
+	cp etc/systemd/system/btcontrol-btavahi.service /etc/systemd/system/ && systemctl enable btcontrol-btavahi.service
 	if [ ! -f /etc/systemd/system/systemd-timesyncd.service.d/override.conf ] ; then mkdir -p /etc/systemd/system/systemd-timesyncd.service.d/ && \
 		cp etc/systemd/system/systemd-timesyncd.service.d/override.conf /etc/systemd/system/systemd-timesyncd.service.d/ ; fi
 	if [ ! -f /etc/modprobe.d/99-blacklist-btcontrol.conf ] ; then cp etc/modprobe.d/99-blacklist-btcontrol.conf /etc/modprobe.d/ ; fi
-	@echo "checking bluetooth discoverable on boot"
-	@if grep '^DiscoverableTimeout' /etc/bluetooth/main.conf ; then \
-		echo "already set!" ;			\
-	else					\
-		echo "adding DiscoverableTimeout = 0" ;	\
-		sed -i 's/\[General\]/[General]\n# config by btcontrol\nDiscoverableTimeout = 0/' /etc/bluetooth/main.conf ; \
+	@if bluetoothctl --version ; then \
+		cp etc/systemd/system/btcontrol-initbt.service /etc/systemd/system/ ; \
+		echo "checking bluetooth discoverable on boot" ; \
+		if grep '^DiscoverableTimeout' /etc/bluetooth/main.conf ; then \
+			echo "already set!" ;			\
+		else					\
+			echo "adding DiscoverableTimeout = 0" ;	\
+			sed -i 's/\[General\]/[General]\n# config by btcontrol\nDiscoverableTimeout = 0/' /etc/bluetooth/main.conf ; \
+		fi ; \
 	fi
 
 %.o : %.cpp %.h
@@ -316,9 +320,49 @@ main.o : main.cpp main.h
 config: Makefile.config
 	echo "done"
 
-tags:
-	find . | grep -e '\.h$$' -e '\.c$$' -e '\.cpp$$' | \
-		ctags --language-force=c++ --c++-kinds=+p --extra=+q --fields=+iaS -L-
+STD_IGN := _GLIBCXX_NODISCARD,_GLIBCXX20_CONSTEXPR,_GLIBCXX_NOEXCEPT,_GLIBCXX_CONSTEXPR,_GLIBCXX14_CONSTEXPR,_GLIBCXX17_CONSTEXPR,_GLIBCXX23_CONSTEXPR,_GLIBCXX_USE_NOEXCEPT,_GLIBCXX_NOTHROW,_GLIBCXX_BEGIN_NAMESPACE_VERSION,_GLIBCXX_END_NAMESPACE_VERSION,_GLIBCXX_BEGIN_NAMESPACE_CXX11,_GLIBCXX_END_NAMESPACE_CXX11,_GLIBCXX_BEGIN_NAMESPACE_CONTAINER,_GLIBCXX_END_NAMESPACE_CONTAINER,_GLIBCXX_ABI_TAG_CXX11
+STD_INC := $(shell ls -d /usr/include/c++/* | sort -V | tail -n 1)
+TAGDIR  := $(HOME)/.vim/tags
+
+
+tags: stdtags *.cpp *.h
+	# Wichtig: unversal-ctags installieren
+	# ctags -R --languages=C,C++ --c++-kinds=+p+m+l+x --fields=+iaS-Z --extras=+q .
+	# +l => das macht omnicppcomplete schon, daher raus
+	ctags -R --languages=C,C++ --kinds-C++=+p --fields=+iaS-Z --extras=+q .
+
+stdtags: $(TAGDIR)/cpp_std_small
+.PHONY: $(TAGDIR)/cpp_std_small
+
+STD_CLASSES := basic_string|vector|map|_Vector_base
+$(TAGDIR)/cpp_std_small:
+	mkdir -p $(TAGDIR)
+	ctags -R --languages=C++ --kinds-C++=+p --fields=+iaS-Z --extras=+q \
+	  -I $(STD_IGN) -f $(TAGDIR)/cpp_std $(STD_INC)
+	{ \
+	  printf '!_TAG_FILE_FORMAT\t2\t//\n!_TAG_FILE_SORTED\t0\t//\n'; \
+	  { \
+	    grep -P '^std::($(STD_CLASSES))(::|\t)' $(TAGDIR)/cpp_std ; \
+	    grep -P '^std::string\t' $(TAGDIR)/cpp_std | sed -E 's/\ttyperef:[^\t]*//; s/typedef basic_string<char> +string;/typedef std::basic_string string;/' ; \
+	    grep -P '^std\t.*\tn(\t|$$)' $(TAGDIR)/cpp_std ; \
+	  } | grep -v -e 'cow_string\.h' -e 'stl_bvector\.h' | LC_ALL=C sort -u ; \
+	} > $@
+
+$(TAGDIR)/cpp_std_small_string:
+	mkdir -p $(TAGDIR)
+	ctags -R --languages=C++ --kinds-C++=+p --fields=+iaS-Z --extras=+q \
+	  -I $(STD_IGN) -f $(TAGDIR)/cpp_std $(STD_INC)
+	{ \
+	  printf '!_TAG_FILE_FORMAT\t2\t//\n!_TAG_FILE_SORTED\t0\t//\n'; \
+	  { \
+	    grep -P '^std::($(STD_CLASSES))(::|\t)' $(TAGDIR)/cpp_std ; \
+	    grep -P '^std\t.*\tn(\t|$$)' $(TAGDIR)/cpp_std ; \
+	  } | grep -v -e 'cow_string\.h' -e 'stl_bvector\.h' \
+	    | awk -F'\t' -v OFS='\t' '{ sub(/::basic_string$$/,"::string",$$1); sub(/^std::basic_string/,"std::string",$$1); for(i=4;i<=NF;i++) gsub(/class:std::basic_string/,"class:std::string",$$i); print }' \
+	    | LC_ALL=C sort -u ; \
+	} > $@
+
+
 
 clean:
 	rm -f *.o .*.d Makefile.config
