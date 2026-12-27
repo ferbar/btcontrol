@@ -28,7 +28,7 @@
 void *Thread::startupThread(void *ptr) {
 	Thread *t=(Thread *) ptr;
 	// %lu => linux ist pthread_ unsigned long
-	NOTICEF("%s::[%0lx] @%p startupThread ========================================", t->which(), TO_LONG_FORMAT t->thread, t);
+	NOTICEF("%s::[%0lx] @%p thread start ========================================", t->which(), TO_LONG_FORMAT t->thread, t);
 	PRINT_FREE_HEAP("startupThread()");
 	if(t->autodelete) {
 		// auf den thead kann/muss kein join mehr warten
@@ -69,7 +69,7 @@ void *Thread::startupThread(void *ptr) {
 	}
 	// Hint: tritt da jetzt ein pthread_cancel auf wird nicht mehr zamgeräumt!
 
-	NOTICEF("%s::[%0lx] startupThread done =======================================", t->which(), TO_LONG_FORMAT t->thread );
+	NOTICEF("%s::[%0lx] %p, thread done =======================================", t->which(), TO_LONG_FORMAT t->thread, t);
 	t->exited=true;
 	if(t->autodelete) {
 		DEBUGF("deleting object %p", t);
