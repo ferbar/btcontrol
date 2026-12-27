@@ -682,12 +682,12 @@ DEBUGF("FahrSound::diOutloop ####### %d %d", this->doRun, lastFahrstufe);
 			sample=diSoundFiles->steps[lastFahrstufe].run;
 		} else if(this->currFahrstufe < lastFahrstufe) {
 			sample=diSoundFiles->steps[lastFahrstufe].down;
-			DEBUGF("v");
+			DEBUGF("Stufe: v    (%d)", lastFahrstufe);
 			lastFahrstufe--;
 		} else {
 			lastFahrstufe++;
 			sample=diSoundFiles->steps[lastFahrstufe].up;
-			DEBUGF("^");
+			DEBUGF("Stufe: ^    (%d)", lastFahrstufe);
 		}
 
 		DEBUGF("FahrSound::diOutloop() playing %zu bytes (last byte: %d)", sample.wav.length(), 

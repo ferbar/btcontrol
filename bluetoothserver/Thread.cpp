@@ -18,6 +18,7 @@
 #include <freertos/FreeRTOS.h>
 #include <freertos/task.h>
 // für arduino sdk 1.0.6
+// thread_t kann überall als unsigned long ausgegeben werden
 #define TO_LONG_FORMAT (unsigned long)
 #else
 #define TO_LONG_FORMAT
@@ -69,7 +70,7 @@ void *Thread::startupThread(void *ptr) {
 	}
 	// Hint: tritt da jetzt ein pthread_cancel auf wird nicht mehr zamgeräumt!
 
-	NOTICEF("%s::[%0lx] %p, thread done =======================================", t->which(), TO_LONG_FORMAT t->thread, t);
+	NOTICEF("%s::[%0lx] %p, thread done =========================================", t->which(), TO_LONG_FORMAT t->thread, t);
 	t->exited=true;
 	if(t->autodelete) {
 		DEBUGF("deleting object %p", t);
@@ -164,7 +165,7 @@ pthread_t Thread::self() {
 }
 
 void Thread::dump() {
-	NOTICEF("%s %s id=%0lx %d", this->which(), this->isRunning() ? "running" : "stopped", TO_LONG_FORMAT this->thread, this->exited, this->autodelete ? "autodelete" );
+	NOTICEF("%s::[%0lx] @%p %s %s %s", this->which(), TO_LONG_FORMAT this->thread, this, this->isRunning() ? "running" : "stopped", this->exited ? "exited " : "", this->autodelete ? "autodelete" : "" );
 }
 
 Mutex::Mutex() {
