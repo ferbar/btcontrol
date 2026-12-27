@@ -144,7 +144,7 @@ int setup_alsa(snd_pcm_t *handle, unsigned int rate, snd_pcm_format_t bits)
     }
     else
     {
-        printf("Buffer size = %lu\n", (unsigned long)size);
+        // printf("Buffer size = %lu\n", (unsigned long)size);
     }
 
     /* Write the parameters to the driver */
@@ -1102,7 +1102,7 @@ void PlayAsync::play(PlayAsyncData *data) {
 void PlayAsync::dump() {
 	DEBUGF("PlayAsync::dump data=%p", this->data);
 	if(this->data) {
-		DEBUGF("     %s id=%d", this->data->isRunning() ? "running" : "stopped", this->data->getId());
+		this->data->dump();
 	}
 }
 
