@@ -323,7 +323,7 @@ void RaspiPWM::commit(bool force) {
 #warning: muss man wirklich jede sekunde die func outs setzen?? "accel+10s" ???
 void RaspiPWMFuncThread::run() {
 	while(true) {
-		printf("RaspiPWMFuncThread::run()\n");
+		// DEBUGF("RaspiPWMFuncThread::run()\n");
 		raspiPWM.commit(false);
 		sleep(1);
 	}
