@@ -57,6 +57,8 @@ public:
 	int position;
 	void run();
 	virtual const char *which() { return "PlayAsyncData"; };
+	// muss beim parent das -> data auf NULL setzen sonst free after use
+	PlayAsync *parent;
 };
 
 class PlayAsync {
@@ -69,6 +71,8 @@ public:
 	~PlayAsync() {
 		if(this->data != NULL) {
 			if(data->isRunning()) {
+				DEBUGF("~PlayAsync() cancel");
+				data->parent=NULL;
 				data->cancel(false); // wegen autodelete vom PlayAsyncData macht der selbst ein delete data
 			}
 		}
@@ -77,7 +81,6 @@ public:
 	// geht nur mit play
 	bool isPlaying() { return this->data != NULL && this->data->isRunning();};
 	void dump();
-private:
 	PlayAsyncData *data;
 };
 

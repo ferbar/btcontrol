@@ -1095,6 +1095,7 @@ PlayAsync::PlayAsync(const Sample &sample) : data(NULL) {
 
 void PlayAsync::play(PlayAsyncData *data) {
 	this->data=data;
+	this->data->parent=this;
 	data->start();
 	// no autodelete here !! data->setAutodelete();
 }
@@ -1236,6 +1237,8 @@ void FahrSoundPlayFuncAsyncData::run() {
 	PlayAsyncData::run();
 	// DEBUGF("FahrSoundPlayFuncAsyncData::done ************************************* %d", this->func);
 	lokdef[0].func[this->func].ison=false;
+	if(this->parent)
+		this->parent->data=NULL;
 }
 
 void FahrSound::startPlayFuncSound() {
