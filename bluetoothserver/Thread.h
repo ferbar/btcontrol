@@ -22,6 +22,7 @@ public:
 
 	virtual const char *which() { return "Thread"; };
 
+	void dump();
 private:
 	/// wird im neuen thread in einem try/catch block aufgerufen
 	virtual void run()=0;

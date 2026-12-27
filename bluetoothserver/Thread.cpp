@@ -163,6 +163,10 @@ pthread_t Thread::self() {
 	return pthread_self();
 }
 
+void Thread::dump() {
+	DEBUGF("%s %s id=%0lx %d", this->which(), this->isRunning() ? "running" : "stopped", TO_LONG_FORMAT this->thread, this->exited, this->autodelete ? "autodelete" );
+}
+
 Mutex::Mutex() {
 	if(pthread_mutex_init(&this->m, NULL) != 0) {
 		throw std::runtime_error("error creating mutex");
