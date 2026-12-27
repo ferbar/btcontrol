@@ -1,0 +1,12 @@
+[Unit]
+Description=SPI Init DRV8244s
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStartPre=/bin/sh -c 'until [ -e /dev/spidev0.1 ]; do sleep 0.5; done'
+ExecStart=/home/chris/dev/btcontrol/bluetoothserver/hardware/initdrv8244s/initdrv8244s
+TimeoutStartSec=30
+
+[Install]
+WantedBy=multi-user.target
