@@ -164,7 +164,7 @@ pthread_t Thread::self() {
 }
 
 void Thread::dump() {
-	DEBUGF("%s %s id=%0lx %d", this->which(), this->isRunning() ? "running" : "stopped", TO_LONG_FORMAT this->thread, this->exited, this->autodelete ? "autodelete" );
+	NOTICEF("%s %s id=%0lx %d", this->which(), this->isRunning() ? "running" : "stopped", TO_LONG_FORMAT this->thread, this->exited, this->autodelete ? "autodelete" );
 }
 
 Mutex::Mutex() {
