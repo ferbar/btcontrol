@@ -1232,11 +1232,11 @@ void FahrSoundPlayFuncAsyncData::run() {
 }
 
 void FahrSound::startPlayFuncSound() {
+	static PlayAsync horn;
+	static PlayAsync whistle;
 	DEBUGF("FahrSound::startPlayFuncSound ##################################### %d=%s, %d=%s",
 		SOUND_FUNC_NUM_HORN, horn.isPlaying() ? "running" : "stopped",
 		SOUND_FUNC_NUM_WHISTLE, whistle.isPlaying() ? "running" : "stopped" );
-	static PlayAsync horn;
-	static PlayAsync whistle;
 	if(lokdef[0].func[SOUND_FUNC_NUM_HORN].ison && ! horn.isPlaying() && (this->soundFiles->funcSound[CFG_FUNC_SOUND_HORN] )) {
 		FahrSoundPlayFuncAsyncData *data=new FahrSoundPlayFuncAsyncData(this->soundFiles->funcSound[CFG_FUNC_SOUND_HORN], SOUND_FUNC_NUM_HORN);
 		horn.play(data);
